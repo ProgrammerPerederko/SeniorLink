@@ -15,6 +15,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Permissões para Serviço em Segundo Plano (Foreground Service) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -40,8 +41,6 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:theme="@style/Theme.SeniorLink"
             android:windowSoftInputMode="adjustResize">
 
@@ -76,12 +75,27 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- Reagenda os lembretes depois que o celular reinicia -->
+        <receiver
+            android:name=".alarm.ReagendarLembretesReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Serviço de Monitoramento de Emergência em Segundo Plano -->
         <service
             android:name=".services.AlertaBackgroundService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitora pedidos de ajuda de idosos vinculados para alertar o responsável ou cuidador imediatamente." />
+        </service>
 
     </application>
 

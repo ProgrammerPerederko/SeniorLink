@@ -21,10 +21,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -48,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -57,14 +60,17 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.firebase.database.FirebaseDatabase
 import com.seniorlink.app.R
 import com.seniorlink.app.auth.AuthViewModel
-import com.seniorlink.app.data.FirestoreRepository
+import com.seniorlink.app.data.CodigoAcesso
+import com.seniorlink.app.data.Papel
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.data.mensagemDeErro
+import com.seniorlink.app.ui.components.CodigoAcessoDialog
 import kotlinx.coroutines.launch
 
 // ============================================================
@@ -90,12 +96,11 @@ fun LoginSeniorLinkScreen(
     onEntrarResponsavel: () -> Unit,
     onEntrarCuidador: () -> Unit,
     onCriarConta: () -> Unit,
-    onEsqueciSenha: () -> Unit,
     authViewModel: AuthViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val firestoreRepo = remember { FirestoreRepository() }
+    val repositorio = remember { SeniorLinkRepository() }
 
     val isLoading by authViewModel.isLoading.collectAsState()
     val authMessage by authViewModel.authMessage.collectAsState()
@@ -103,9 +108,10 @@ fun LoginSeniorLinkScreen(
     var tipoAcesso by rememberSaveable { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf("") }
     var senha by remember { mutableStateOf("") }
-    var pin by remember { mutableStateOf("") }
+    var codigo by remember { mutableStateOf("") }
     var mostrarSenha by remember { mutableStateOf(false) }
-    var validandoPin by remember { mutableStateOf(false) }
+    var validandoCodigo by remember { mutableStateOf(false) }
+    var mostrarAjudaIdoso by remember { mutableStateOf(false) }
 
     LaunchedEffect(authMessage) {
         authMessage?.let { mensagem ->
@@ -114,11 +120,41 @@ fun LoginSeniorLinkScreen(
         }
     }
 
-    val acaoSucesso: () -> Unit = when (tipoAcesso) {
-        "idoso" -> onEntrar
-        "responsavel" -> onEntrarResponsavel
-        "cuidador" -> onEntrarCuidador
-        else -> onEntrarResponsavel
+    // Guarda o perfil escolhido para que o app reabra na área certa.
+    val acaoSucesso: () -> Unit = {
+        when (tipoAcesso) {
+            Papel.CUIDADOR -> {
+                Sessao.salvarPapel(context, Papel.CUIDADOR)
+                onEntrarCuidador()
+            }
+            else -> {
+                Sessao.salvarPapel(context, Papel.RESPONSAVEL)
+                onEntrarResponsavel()
+            }
+        }
+    }
+
+    if (mostrarAjudaIdoso) {
+        AlertDialog(
+            onDismissRequest = { mostrarAjudaIdoso = false },
+            containerColor = Color.White,
+            title = { Text("Como conseguir o código", fontWeight = FontWeight.Bold, color = AzulPrincipal) },
+            text = {
+                Text(
+                    "Peça ao seu responsável para abrir o SeniorLink no celular dele, escolher o seu nome " +
+                        "e tocar em \"Código para o celular do idoso\". Ele vai receber 8 letras e números " +
+                        "para você digitar aqui.",
+                    fontSize = 16.sp,
+                    color = Texto,
+                    lineHeight = 22.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { mostrarAjudaIdoso = false }) {
+                    Text("Entendi", color = Verde, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     Box(
@@ -168,7 +204,7 @@ fun LoginSeniorLinkScreen(
                     subtitulo = "Quero usar o SeniorLink",
                     iconeRes = R.drawable.icon_idoso,
                     imageModifier = Modifier.size(50.dp),
-                    onClick = { tipoAcesso = "idoso" }
+                    onClick = { tipoAcesso = Papel.IDOSO }
                 )
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -177,7 +213,7 @@ fun LoginSeniorLinkScreen(
                     subtitulo = "Quero acompanhar alguém",
                     iconeRes = R.drawable.icon_responsavel,
                     imageModifier = Modifier.size(38.dp),
-                    onClick = { tipoAcesso = "responsavel" }
+                    onClick = { tipoAcesso = Papel.RESPONSAVEL }
                 )
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -186,7 +222,7 @@ fun LoginSeniorLinkScreen(
                     subtitulo = "Cuido de uma pessoa idosa",
                     iconeRes = R.drawable.icon_cuidador,
                     imageModifier = Modifier.size(68.dp),
-                    onClick = { tipoAcesso = "cuidador" }
+                    onClick = { tipoAcesso = Papel.CUIDADOR }
                 )
 
                 Spacer(modifier = Modifier.height(28.dp))
@@ -205,21 +241,28 @@ fun LoginSeniorLinkScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (tipoAcesso == "idoso") {
+                if (tipoAcesso == Papel.IDOSO) {
                     Text("Acesso do idoso", modifier = Modifier.fillMaxWidth(), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = AzulPrincipal, textAlign = TextAlign.Center)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Digite seu PIN para entrar", modifier = Modifier.fillMaxWidth(), fontSize = 17.sp, color = Texto, textAlign = TextAlign.Center)
+                    Text("Digite o código que seu responsável enviou", modifier = Modifier.fillMaxWidth(), fontSize = 17.sp, color = Texto, textAlign = TextAlign.Center)
                     Spacer(modifier = Modifier.height(28.dp))
 
                     OutlinedTextField(
-                        value = pin,
-                        onValueChange = { if (it.length <= 4 && it.all { char -> char.isDigit() }) pin = it },
+                        value = codigo,
+                        onValueChange = { novo ->
+                            val limpo = CodigoAcesso.normalizar(novo)
+                            if (limpo.length <= CodigoAcesso.TAMANHO) codigo = limpo
+                        },
                         modifier = Modifier.fillMaxWidth().height(70.dp),
                         singleLine = true,
-                        label = { Text("PIN de acesso", fontSize = 16.sp) },
-                        placeholder = { Text("Digite 4 números", fontSize = 17.sp, color = Texto) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                        visualTransformation = PasswordVisualTransformation(),
+                        label = { Text("Código de acesso", fontSize = 16.sp) },
+                        placeholder = { Text("Ex.: ABCD-2345", fontSize = 17.sp, color = Texto) },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            capitalization = KeyboardCapitalization.Characters,
+                            imeAction = ImeAction.Done
+                        ),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 22.sp, letterSpacing = 3.sp),
                         shape = RoundedCornerShape(20.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Azul, unfocusedTextColor = Azul,
@@ -231,26 +274,25 @@ fun LoginSeniorLinkScreen(
                     Spacer(modifier = Modifier.height(22.dp))
 
                     Button(
-                        enabled = !validandoPin,
+                        enabled = !validandoCodigo,
                         onClick = {
-                            if (pin.length < 4) {
-                                Toast.makeText(context, "Digite os 4 números do PIN.", Toast.LENGTH_SHORT).show()
+                            if (!CodigoAcesso.valido(codigo)) {
+                                Toast.makeText(context, "O código tem ${CodigoAcesso.TAMANHO} letras e números.", Toast.LENGTH_SHORT).show()
                             } else {
-                                validandoPin = true
-                                firestoreRepo.buscarIdosoPorPin(pin) { idosoEncontrado ->
-                                    validandoPin = false
-                                    if (idosoEncontrado != null) {
-                                        val prefs = context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE)
-                                        prefs.edit {
-                                            putString("id_idoso", idosoEncontrado.id)
-                                            putString("nome_idoso", idosoEncontrado.nome)
-                                            putString("email_responsavel", idosoEncontrado.email)
-                                        }
-                                        Toast.makeText(context, "Bem-vindo(a), ${idosoEncontrado.nome}!", Toast.LENGTH_SHORT).show()
+                                validandoCodigo = true
+                                coroutineScope.launch {
+                                    runCatching {
+                                        repositorio.garantirSessaoDoAparelho()
+                                        repositorio.resgatarCodigo(codigo, Papel.IDOSO)
+                                    }.onSuccess { idoso ->
+                                        Sessao.salvarPapel(context, Papel.IDOSO)
+                                        Sessao.selecionarIdoso(context, idoso.id, idoso.nome)
+                                        Toast.makeText(context, "Bem-vindo(a), ${idoso.nome}!", Toast.LENGTH_SHORT).show()
                                         onEntrar()
-                                    } else {
-                                        Toast.makeText(context, "PIN não encontrado. Verifique com seu responsável.", Toast.LENGTH_LONG).show()
+                                    }.onFailure { erro ->
+                                        Toast.makeText(context, mensagemDeErro(erro), Toast.LENGTH_LONG).show()
                                     }
+                                    validandoCodigo = false
                                 }
                             }
                         },
@@ -258,7 +300,7 @@ fun LoginSeniorLinkScreen(
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = AzulPrincipal)
                     ) {
-                        if (validandoPin) {
+                        if (validandoCodigo) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
                         } else {
                             Text("Entrar", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -267,19 +309,11 @@ fun LoginSeniorLinkScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    TextButton(
-                        onClick = {
-                            Toast.makeText(
-                                context,
-                                "Solicitação de ajuda enviada ao responsável.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    ) {
-                        Text("Preciso de ajuda para entrar", color = AzulPrincipal, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { mostrarAjudaIdoso = true }) {
+                        Text("Não tenho o código", color = AzulPrincipal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else {
-                    val titulo = if (tipoAcesso == "responsavel") "Acesso do responsável" else "Acesso do cuidador"
+                    val titulo = if (tipoAcesso == Papel.RESPONSAVEL) "Acesso do responsável" else "Acesso do cuidador"
 
                     Text(titulo, modifier = Modifier.fillMaxWidth(), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = AzulPrincipal, textAlign = TextAlign.Center)
                     Spacer(modifier = Modifier.height(8.dp))
@@ -330,29 +364,24 @@ fun LoginSeniorLinkScreen(
 
                     TextButton(
                         onClick = {
-                            if (tipoAcesso == "responsavel") {
-                                if (email.isBlank()) {
-                                    Toast.makeText(context, "Digite seu e-mail acima para recuperar a senha.", Toast.LENGTH_LONG).show()
-                                } else {
-                                    authViewModel.recuperarSenha(email) { msg: String ->
-                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    }
-                                }
+                            if (email.isBlank()) {
+                                Toast.makeText(context, "Digite seu e-mail acima para recuperar a senha.", Toast.LENGTH_LONG).show()
                             } else {
-                                onEsqueciSenha()
+                                authViewModel.recuperarSenha(email.trim()) { msg: String ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
                             }
                         },
                         modifier = Modifier.align(Alignment.End)
                     ) {
-                        val textoAjuda = if (tipoAcesso == "responsavel") "Esqueci minha senha (E-mail)" else "Preciso de ajuda para entrar"
-                        Text(textoAjuda, color = AzulPrincipal, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Esqueci minha senha", color = AzulPrincipal, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
                         onClick = {
-                            authViewModel.login(email, senha, acaoSucesso)
+                            authViewModel.login(email.trim(), senha, acaoSucesso)
                         },
                         modifier = Modifier.fillMaxWidth().height(62.dp),
                         shape = RoundedCornerShape(20.dp),
@@ -447,25 +476,41 @@ fun CadastroSeniorLinkScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val firestoreRepo = remember { FirestoreRepository() }
+    val repositorio = remember { SeniorLinkRepository() }
 
     val isLoading by authViewModel.isLoading.collectAsState()
     val authMessage by authViewModel.authMessage.collectAsState()
 
-    var perfilSelecionado by rememberSaveable { mutableStateOf("idoso") }
+    var perfilSelecionado by rememberSaveable { mutableStateOf(Papel.IDOSO) }
     var nome by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var senha by remember { mutableStateOf("") }
     var confirmar by remember { mutableStateOf("") }
 
-    var pin by remember { mutableStateOf("") }
-    var emailResponsavel by remember { mutableStateOf("") }
     var salvandoIdoso by remember { mutableStateOf(false) }
+    var codigoParaResponsavel by remember { mutableStateOf<String?>(null) }
 
-    val destinoCadastro: () -> Unit = when (perfilSelecionado) {
-        "responsavel" -> onEntrarResponsavel
-        "cuidador" -> onEntrarCuidador
-        else -> onEntrarResponsavel
+    val destinoCadastro: () -> Unit = {
+        if (perfilSelecionado == Papel.CUIDADOR) {
+            Sessao.salvarPapel(context, Papel.CUIDADOR)
+            onEntrarCuidador()
+        } else {
+            Sessao.salvarPapel(context, Papel.RESPONSAVEL)
+            onEntrarResponsavel()
+        }
+    }
+
+    codigoParaResponsavel?.let { codigoGerado ->
+        CodigoAcessoDialog(
+            titulo = "Cadastro feito!",
+            instrucao = "Passe este código para a pessoa que vai cuidar de você. Ela digita o código " +
+                "no SeniorLink dela, em \"Adicionar idoso\", para acompanhar seus lembretes e sua segurança.",
+            codigo = codigoGerado,
+            onFechar = {
+                codigoParaResponsavel = null
+                onEntrarIdoso()
+            }
+        )
     }
 
     val campoColors = OutlinedTextFieldDefaults.colors(
@@ -516,9 +561,9 @@ fun CadastroSeniorLinkScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(
-                    "idoso" to "Idoso",
-                    "responsavel" to "Responsável",
-                    "cuidador" to "Cuidador"
+                    Papel.IDOSO to "Idoso",
+                    Papel.RESPONSAVEL to "Responsável",
+                    Papel.CUIDADOR to "Cuidador"
                 ).forEach { (valor, rotulo) ->
                     val selecionado = perfilSelecionado == valor
                     Surface(
@@ -553,30 +598,12 @@ fun CadastroSeniorLinkScreen(
                 colors = campoColors
             )
 
-            if (perfilSelecionado == "idoso") {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 4 && it.all { char -> char.isDigit() }) pin = it },
-                    modifier = Modifier.fillMaxWidth().height(64.dp),
-                    label = { Text("PIN exclusivo de acesso (4 números)") },
-                    placeholder = { Text("Ex: 1234", color = Texto) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
-                    visualTransformation = PasswordVisualTransformation(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = campoColors
-                )
-
-                OutlinedTextField(
-                    value = emailResponsavel,
-                    onValueChange = { emailResponsavel = it },
-                    modifier = Modifier.fillMaxWidth().height(64.dp),
-                    label = { Text("E-mail do Responsável") },
-                    placeholder = { Text("responsavel@exemplo.com", color = Texto) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = campoColors
+            if (perfilSelecionado == Papel.IDOSO) {
+                Text(
+                    "Depois do cadastro você recebe um código para passar ao seu responsável.",
+                    fontSize = 14.sp,
+                    color = Texto,
+                    lineHeight = 20.sp
                 )
             } else {
                 OutlinedTextField(
@@ -623,54 +650,36 @@ fun CadastroSeniorLinkScreen(
             Button(
                 onClick = {
                     when (perfilSelecionado) {
-                        "idoso" -> {
+                        Papel.IDOSO -> {
                             if (nome.isBlank()) {
                                 Toast.makeText(context, "Digite seu nome completo.", Toast.LENGTH_SHORT).show()
-                            } else if (pin.length < 4) {
-                                Toast.makeText(context, "O PIN precisa ter 4 números.", Toast.LENGTH_SHORT).show()
-                            } else if (emailResponsavel.isBlank()) {
-                                Toast.makeText(context, "Informe o e-mail do seu responsável.", Toast.LENGTH_SHORT).show()
                             } else {
                                 salvandoIdoso = true
-                                firestoreRepo.verificarPinExiste(pin) { jaExiste ->
-                                    if (jaExiste) {
-                                        salvandoIdoso = false
-                                        Toast.makeText(context, "Este PIN já está sendo utilizado. Escolha outros 4 números.", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        val ref = FirebaseDatabase.getInstance().getReference("usuarios").push()
-                                        val dadosIdoso = mapOf(
-                                            "nome" to nome,
-                                            "pin" to pin,
-                                            "emailResponsavel" to emailResponsavel,
-                                            "tipo" to "idoso",
-                                            "cadastroCompleto" to false
-                                        )
-
-                                        ref.setValue(dadosIdoso)
-                                            .addOnSuccessListener {
-                                                salvandoIdoso = false
-                                                val prefs = context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE)
-                                                prefs.edit {
-                                                    putString("id_idoso", ref.key ?: "")
-                                                    putString("nome_idoso", nome)
-                                                    putString("email_responsavel", emailResponsavel)
-                                                }
-                                                Toast.makeText(context, "Cadastro realizado! Seu responsável completará sua ficha.", Toast.LENGTH_LONG).show()
-                                                onEntrarIdoso()
-                                            }
-                                            .addOnFailureListener { e ->
-                                                salvandoIdoso = false
-                                                Toast.makeText(context, "Erro ao salvar: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                                            }
+                                coroutineScope.launch {
+                                    runCatching {
+                                        repositorio.garantirSessaoDoAparelho()
+                                        val idoso = repositorio.criarIdoso(nome, Papel.IDOSO)
+                                        Sessao.salvarPapel(context, Papel.IDOSO)
+                                        Sessao.selecionarIdoso(context, idoso.id, idoso.nome)
+                                        repositorio.gerarCodigo(idoso.id, Papel.RESPONSAVEL)
+                                    }.onSuccess { codigoGerado ->
+                                        codigoParaResponsavel = codigoGerado
+                                    }.onFailure { erro ->
+                                        Toast.makeText(context, mensagemDeErro(erro), Toast.LENGTH_LONG).show()
+                                        // Se o cadastro foi criado mas o código falhou, segue para o app.
+                                        if (Sessao.idosoId(context).isNotBlank()) onEntrarIdoso()
                                     }
+                                    salvandoIdoso = false
                                 }
                             }
                         }
                         else -> {
-                            if (senha != confirmar) {
+                            if (senha.length < 6) {
+                                Toast.makeText(context, "A senha precisa ter pelo menos 6 caracteres.", Toast.LENGTH_SHORT).show()
+                            } else if (senha != confirmar) {
                                 Toast.makeText(context, "As senhas não coincidem!", Toast.LENGTH_SHORT).show()
                             } else {
-                                authViewModel.cadastrar(email, senha, destinoCadastro)
+                                authViewModel.cadastrar(email.trim(), senha, destinoCadastro)
                             }
                         }
                     }
@@ -687,7 +696,7 @@ fun CadastroSeniorLinkScreen(
                 }
             }
 
-            if (perfilSelecionado != "idoso") {
+            if (perfilSelecionado != Papel.IDOSO) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically

@@ -1,0 +1,79 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "usuarios": {
+      "$idosoId": {
+        ".read": "auth != null && data.child('membros').child(auth.uid).exists()",
+        ".write": "auth != null && !data.exists() && newData.child('membros').child(auth.uid).child('papel').isString() && newData.child('membros').child(auth.uid).child('papel').val().matches(/^(idoso|responsavel)$/)",
+
+        "nome": {
+          ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+        },
+        "tipo": { ".validate": "newData.val() === 'idoso'" },
+        "cadastroCompleto": {
+          ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+          ".validate": "newData.isBoolean()"
+        },
+
+        "membros": {
+          "$uid": {
+            ".write": "auth != null && ((auth.uid === $uid && newData.exists() && newData.child('codigo').isString() && root.child('codigos_acesso').child(newData.child('codigo').val()).child('idosoId').val() === $idosoId && root.child('codigos_acesso').child(newData.child('codigo').val()).child('papel').val() === newData.child('papel').val() && root.child('codigos_acesso').child(newData.child('codigo').val()).child('criadoEm').val() > now - 172800000) || (!newData.exists() && (auth.uid === $uid || root.child('usuarios').child($idosoId).child('membros').child(auth.uid).child('papel').val() === 'responsavel')))",
+            ".validate": "newData.hasChildren(['papel']) && newData.child('papel').isString() && newData.child('papel').val().matches(/^(idoso|responsavel|cuidador)$/) && ($uid === auth.uid || data.exists())",
+            "nome": { ".validate": "newData.isString() && newData.val().length <= 120" }
+          }
+        },
+
+        "$campo": {
+          ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()"
+        }
+      }
+    },
+
+    "vinculos": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$idosoId": {
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists())",
+          ".validate": "newData.isString() && newData.val().matches(/^(idoso|responsavel|cuidador)$/)"
+        }
+      }
+    },
+
+    "codigos_acesso": {
+      "$codigo": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('criadoPor').val() === auth.uid && newData.child('idosoId').isString() && root.child('usuarios').child(newData.child('idosoId').val()).child('membros').child(auth.uid).child('papel').val().matches(/^(idoso|responsavel)$/)) || (data.exists() && !newData.exists() && (data.child('criadoPor').val() === auth.uid || root.child('usuarios').child(data.child('idosoId').val()).child('membros').child(auth.uid).exists())))",
+        ".validate": "$codigo.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/) && newData.hasChildren(['idosoId', 'papel', 'criadoPor', 'criadoEm']) && newData.child('papel').val().matches(/^(idoso|responsavel|cuidador)$/) && newData.child('criadoEm').val() <= now"
+      }
+    },
+
+    "localizacoes": {
+      "$idosoId": {
+        ".read": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+        ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+        ".validate": "!newData.exists() || (newData.child('latitude').isNumber() && newData.child('longitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180)"
+      }
+    },
+
+    "emergencias": {
+      "$idosoId": {
+        ".read": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+        ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+        "ativo": { ".validate": "newData.isBoolean()" },
+        "latitude": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "longitude": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" }
+      }
+    },
+
+    "ranking_idosos": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.child('pontos').isNumber() && newData.child('pontos').val() >= 0 && newData.child('nome').isString() && newData.child('nome').val().length <= 40"
+      }
+    }
+  }
+}

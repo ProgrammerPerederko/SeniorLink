@@ -17,10 +17,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,12 +37,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
-import com.seniorlink.app.data.FirestoreRepository
+import com.seniorlink.app.alarm.LembreteScheduler
+import com.seniorlink.app.data.Lembrete
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.location.LocationRepository
 import com.seniorlink.app.model.SeniorLinkPrefs
 import java.text.SimpleDateFormat
@@ -63,7 +67,8 @@ private val BordaSutil = Color(0xFFDCE5EE)
 
 @Composable
 fun HomeScreen(
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    onAcessoRemovido: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
@@ -86,15 +91,10 @@ fun HomeScreen(
         }
     }
 
-    val idosoId = remember {
-        prefs.getString("id_idoso", null)
-            ?: prefs.getString("idoso_id", null)
-            ?: FirebaseAuth.getInstance().currentUser?.uid
-            ?: ""
-    }
+    val idosoId = remember { Sessao.idosoId(context) }
 
     val locationRepo = remember(idosoId) {
-        LocationRepository(context, legacyUserId = idosoId)
+        LocationRepository(context, idosoId = idosoId)
     }
 
     var nomeRealIdoso by remember { mutableStateOf("Carregando...") }
@@ -138,8 +138,7 @@ fun HomeScreen(
     }
 
     LaunchedEffect(idosoId) {
-        val uid = idosoId.ifBlank { "idoso_teste" }
-        SeniorLinkPrefs.carregarPerfilDoRealtimeDatabase(uid)
+        SeniorLinkPrefs.carregarPerfilDoRealtimeDatabase(idosoId)
 
         val temFina = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val temAproximada = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -156,8 +155,38 @@ fun HomeScreen(
         onDispose { locationRepo.pararAtualizacao() }
     }
 
-    val firestoreRepo = remember { FirestoreRepository() }
-    val lembretes by firestoreRepo.observarLembretesPorIdoso(idosoId).collectAsState(initial = emptyList())
+    val repositorio = remember { SeniorLinkRepository() }
+    val lembretesRemotos by repositorio.observarLembretesPorIdoso(idosoId)
+        .collectAsState(initial = null as List<Lembrete>?)
+    val lembretes = lembretesRemotos.orEmpty()
+
+    // Se o responsável remover este celular, avisa e volta para o login.
+    val temAcesso by remember(idosoId) { repositorio.observarAcesso(idosoId) }.collectAsState(initial = true)
+    if (!temAcesso) {
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = Branco,
+            title = { Text("Celular desconectado", fontWeight = FontWeight.Bold, color = AzulMarinho) },
+            text = {
+                Text(
+                    "Seu responsável removeu o acesso deste celular. Peça um novo código para entrar de novo.",
+                    color = TextoSuave,
+                    fontSize = (16 * escala).sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    LembreteScheduler.cancelarTodos(context)
+                    onAcessoRemovido()
+                }) { Text("Entendi", color = TurquesaMarca, fontWeight = FontWeight.Bold) }
+            }
+        )
+    }
+
+    // Mantém os alarmes do aparelho em dia sempre que a lista do banco mudar.
+    LaunchedEffect(lembretesRemotos) {
+        lembretesRemotos?.let { LembreteScheduler.sincronizar(context, idosoId, it) }
+    }
 
     val primeiroNome = remember(nomeRealIdoso) {
         nomeRealIdoso.split(" ").firstOrNull()?.takeIf { it.isNotBlank() } ?: "Usuário"

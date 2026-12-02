@@ -61,3 +61,36 @@ Foram atualizados:
 - rotação da chave exposta do Maps;
 - testes de acesso cruzado;
 - política de retenção de localização.
+
+## 02/12/2026 — Novo modelo de acesso e correções funcionais
+
+### Segurança
+
+- login do idoso por PIN substituído por autenticação anônima e código de acesso de uso único;
+- Security Rules versionadas (`database.rules.json` e `firebase.json`);
+- vínculos por UID em `usuarios/{idosoId}/membros` e `vinculos/{uid}`;
+- serviço de emergência deixou de ler o nó `usuarios` inteiro.
+
+### Correções
+
+- emergência gravada em um único lugar, sem coordenadas 0,0 e com o estado lido do banco ao reabrir a tela;
+- aviso de emergência com o app fechado via notificação de tela cheia (Android 10+), também para o cuidador;
+- responsável e cuidador reabrem o app na própria área (o perfil fica salvo);
+- cuidador vincula e escolhe o idoso que acompanha, e agenda, localização e emergência usam esse idoso;
+- lembretes repetem todos os dias, voltam a ficar pendentes no dia seguinte, sobrevivem à reinicialização do celular e a soneca não altera mais o horário original;
+- tela "Novo lembrete" sem funcionamento e rotas mortas removidas.
+
+### Limpeza
+
+- `FirestoreRepository` renomeado para `SeniorLinkRepository`;
+- telas de onboarding em XML, layouts e dependências sem uso removidos;
+- `AlertaBackgroundService` movido para a pasta `services`;
+- testes unitários para códigos de acesso, navegação inicial, horário dos lembretes e textos de tempo.
+
+## 02/12/2026 — Gestão de acessos, ViewModels e testes das regras
+
+- painel do responsável mostra quem tem acesso ao idoso e permite remover cuidadores e celulares;
+- o celular do idoso removido mostra um aviso, cancela os alarmes e volta ao login;
+- ViewModels para painel do responsável, área do cuidador, lembretes e emergência;
+- `FeatureScreens.kt`, `ManagementScreens.kt`, `ResponsavelScreens.kt` e `JogosScreen.kt` divididos em um arquivo por tela;
+- 36 testes das Security Rules no Firebase Emulator, rodando no CI.

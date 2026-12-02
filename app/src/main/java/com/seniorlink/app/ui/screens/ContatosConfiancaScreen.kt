@@ -33,6 +33,7 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import com.seniorlink.app.R
+import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.model.SeniorLinkPrefs
 
 private val AzulEscuroContato = Color(0xFF123B63)
@@ -59,7 +60,7 @@ fun ContatosConfiancaScreen(
     val escala = SeniorLinkPrefs.escalaFonte
 
     val idAlvo = remember(idosoId) {
-        idosoId.ifBlank { prefs.getString("id_idoso", "") ?: "" }
+        idosoId.ifBlank { Sessao.idosoId(context) }
     }
 
     var contatos by remember { mutableStateOf<List<ContatoConfiancaItem>>(emptyList()) }
