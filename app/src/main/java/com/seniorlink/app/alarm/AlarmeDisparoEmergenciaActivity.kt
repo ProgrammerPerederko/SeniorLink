@@ -24,6 +24,7 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import com.seniorlink.app.data.SeniorLinkRepository
 import com.seniorlink.app.ui.theme.SeniorLinkTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,10 +113,7 @@ class AlarmeDisparoEmergenciaActivity : ComponentActivity() {
                             Spacer(modifier = Modifier.height(32.dp))
                             Button(
                                 onClick = {
-                                    if (idosoId.isNotBlank()) {
-                                        FirebaseDatabase.getInstance().getReference("emergencias").child(idosoId).child("ativo").setValue(false)
-                                        FirebaseDatabase.getInstance().getReference("usuarios").child(idosoId).child("emergencia_ativa").child("ativo").setValue(false)
-                                    }
+                                    SeniorLinkRepository().encerrarEmergencia(idosoId)
                                     pararAlarmeEFechar()
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White),
@@ -125,7 +123,7 @@ class AlarmeDisparoEmergenciaActivity : ComponentActivity() {
                                     .height(56.dp)
                             ) {
                                 Text(
-                                    text = "PARAR ALARME E ATENDER",
+                                    text = "ESTOU ATENDENDO",
                                     color = Color(0xFFD63636),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp

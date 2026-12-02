@@ -1,15 +1,26 @@
 package com.seniorlink.app.ui.screens
 
-import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -21,16 +32,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
+import androidx.core.content.ContextCompat
 import com.seniorlink.app.R
+import com.seniorlink.app.data.CodigoAcesso
+import com.seniorlink.app.data.Papel
+import com.seniorlink.app.data.PerfilIdosoVinculado
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.data.mensagemDeErro
 import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.services.iniciarMonitoramentoDeEmergencias
+import kotlinx.coroutines.launch
 
 // ============================================================
 // CORES DO SENIORLINK
@@ -57,45 +74,57 @@ private val Borda = Color(0xFFE1E8EF)
 
 @Composable
 fun CuidadorScreen(
-    onVoltar: () -> Unit,
+    onSair: () -> Unit,
     onAgenda: () -> Unit,
     onLocalizacao: () -> Unit,
     onEmergencia: () -> Unit,
     onOrientacoes: () -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
     val escala = SeniorLinkPrefs.escalaFonte
+    val coroutineScope = rememberCoroutineScope()
+    val repositorio = remember { SeniorLinkRepository() }
 
-    val idosoId = remember {
-        prefs.getString("id_idoso", null)
-            ?: prefs.getString("idoso_id", null)
-            ?: FirebaseAuth.getInstance().currentUser?.uid
-            ?: ""
+    val vinculados by repositorio.observarIdososVinculados()
+        .collectAsState(initial = null as List<PerfilIdosoVinculado>?)
+
+    var idosoId by remember { mutableStateOf(Sessao.idosoId(context)) }
+
+    // Mantém um idoso selecionado e salvo na sessão para as telas de detalhe.
+    LaunchedEffect(vinculados) {
+        val lista = vinculados ?: return@LaunchedEffect
+        val escolhido = lista.find { it.id == idosoId } ?: lista.firstOrNull()
+        if (escolhido != null) {
+            idosoId = escolhido.id
+            Sessao.selecionarIdoso(context, escolhido.id, escolhido.nome)
+        } else {
+            idosoId = ""
+        }
     }
 
-    var nomeRealIdoso by remember { mutableStateOf("Carregando...") }
+    val idosoAtual = vinculados?.find { it.id == idosoId }
+    val nomeRealIdoso = idosoAtual?.nome ?: if (vinculados == null) "Carregando..." else "Nenhum idoso vinculado"
 
-    // Carrega o nome real do idoso do Firebase Realtime Database
-    LaunchedEffect(idosoId) {
-        if (idosoId.isNotBlank()) {
-            FirebaseDatabase.getInstance().getReference("usuarios").child(idosoId).child("nome")
-                .addListenerForSingleValueEvent(object : ValueEventListener {
-                    override fun onDataChange(snapshot: DataSnapshot) {
-                        val nomeDb = snapshot.getValue(String::class.java)
-                        if (!nomeDb.isNullOrBlank()) {
-                            nomeRealIdoso = nomeDb
-                        } else {
-                            nomeRealIdoso = prefs.getString("nome_idoso", null) ?: "Usuário"
-                        }
-                    }
-                    override fun onCancelled(error: DatabaseError) {
-                        nomeRealIdoso = "Usuário"
-                    }
-                })
-        } else {
-            nomeRealIdoso = prefs.getString("nome_idoso", null) ?: "Usuário"
+    val permissaoNotificacao = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    var codigo by remember { mutableStateOf("") }
+    var vinculando by remember { mutableStateOf(false) }
+
+    // Pedidos de ajuda também chegam ao cuidador com o app fechado.
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissaoNotificacao.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        iniciarMonitoramentoDeEmergencias(context)
+    }
+
+    fun comIdoso(acao: () -> Unit): () -> Unit = {
+        if (idosoAtual != null) acao()
+        else Toast.makeText(context, "Primeiro vincule um idoso com o código do responsável.", Toast.LENGTH_LONG).show()
     }
 
     Surface(
@@ -131,7 +160,7 @@ fun CuidadorScreen(
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White)
-                                .clickable { onVoltar() },
+                                .clickable { onSair() },
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -261,6 +290,116 @@ fun CuidadorScreen(
                 }
 
                 // ====================================================
+                // TROCAR DE IDOSO (QUANDO HÁ MAIS DE UM)
+                // ====================================================
+                val lista = vinculados.orEmpty()
+                if (lista.size > 1) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            lista.forEach { idoso ->
+                                val selecionado = idoso.id == idosoId
+                                Surface(
+                                    modifier = Modifier.clickable {
+                                        idosoId = idoso.id
+                                        Sessao.selecionarIdoso(context, idoso.id, idoso.nome)
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (selecionado) AzulPrincipal else Color.White,
+                                    border = BorderStroke(1.dp, if (selecionado) AzulPrincipal else Borda)
+                                ) {
+                                    Text(
+                                        text = idoso.nome,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selecionado) Color.White else AzulPrincipal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ====================================================
+                // VINCULAR IDOSO COM CÓDIGO
+                // ====================================================
+                if (vinculados != null) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Borda)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = if (idosoAtual == null) "Vincule o idoso que você acompanha" else "Acompanhar outro idoso",
+                                    fontSize = (16 * escala).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AzulEscuro
+                                )
+                                Text(
+                                    text = "Peça ao responsável o código \"para um cuidador\" e digite abaixo.",
+                                    fontSize = (13 * escala).sp,
+                                    color = TextoSecundario
+                                )
+                                OutlinedTextField(
+                                    value = codigo,
+                                    onValueChange = { novo ->
+                                        val limpo = CodigoAcesso.normalizar(novo)
+                                        if (limpo.length <= CodigoAcesso.TAMANHO) codigo = limpo
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text("Código do cuidador") },
+                                    placeholder = { Text("Ex.: ABCD-2345") },
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Ascii,
+                                        capitalization = KeyboardCapitalization.Characters
+                                    ),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                Button(
+                                    enabled = !vinculando,
+                                    onClick = {
+                                        if (!CodigoAcesso.valido(codigo)) {
+                                            Toast.makeText(context, "O código tem ${CodigoAcesso.TAMANHO} letras e números.", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            vinculando = true
+                                            coroutineScope.launch {
+                                                runCatching { repositorio.resgatarCodigo(codigo, Papel.CUIDADOR) }
+                                                    .onSuccess { idoso ->
+                                                        codigo = ""
+                                                        idosoId = idoso.id
+                                                        Sessao.selecionarIdoso(context, idoso.id, idoso.nome)
+                                                        Toast.makeText(context, "Agora você acompanha ${idoso.nome}.", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    .onFailure { erro ->
+                                                        Toast.makeText(context, mensagemDeErro(erro), Toast.LENGTH_LONG).show()
+                                                    }
+                                                vinculando = false
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Verde)
+                                ) {
+                                    Text(if (vinculando) "Vinculando..." else "Vincular", fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ====================================================
                 // TÍTULO
                 // ====================================================
                 item {
@@ -282,7 +421,7 @@ fun CuidadorScreen(
                         iconRes = R.drawable.ic_lembretes,
                         fundoIcone = AzulClaro,
                         escala = escala,
-                        onClick = onAgenda
+                        onClick = comIdoso(onAgenda)
                     )
                 }
 
@@ -296,7 +435,7 @@ fun CuidadorScreen(
                         iconRes = R.drawable.ic_localizacao,
                         fundoIcone = AzulClaro,
                         escala = escala,
-                        onClick = onLocalizacao
+                        onClick = comIdoso(onLocalizacao)
                     )
                 }
 
@@ -307,7 +446,7 @@ fun CuidadorScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onEmergencia() },
+                            .clickable(onClick = comIdoso(onEmergencia)),
                         shape = RoundedCornerShape(22.dp),
                         colors = CardDefaults.cardColors(containerColor = Vermelho),
                         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)

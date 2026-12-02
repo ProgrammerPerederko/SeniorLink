@@ -46,7 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.seniorlink.app.R
-import com.seniorlink.app.data.FirestoreRepository
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,11 +90,12 @@ private data class JogadorRanking(
 fun JogosScreen(
     onVoltar: () -> Unit
 ) {
+    val contextoJogos = androidx.compose.ui.platform.LocalContext.current
     var telaSelecionada by remember { mutableStateOf<String?>(null) }
 
-    val firestoreRepo = remember { FirestoreRepository() }
+    val repositorio = remember { SeniorLinkRepository() }
     val coroutineScope = rememberCoroutineScope()
-    val rankingNuvem by firestoreRepo.observarRanking().collectAsState(initial = emptyList())
+    val rankingNuvem by repositorio.observarRanking().collectAsState(initial = emptyList())
     val uidAtual = remember { FirebaseAuth.getInstance().currentUser?.uid ?: "idoso_demo" }
 
     val listaRanking = remember(rankingNuvem, uidAtual) {
@@ -125,7 +127,7 @@ fun JogosScreen(
 
     val registrarPontos: (Int) -> Unit = { pts ->
         coroutineScope.launch {
-            firestoreRepo.adicionarPontos(pts)
+            repositorio.adicionarPontos(pts, Sessao.nomeIdoso(contextoJogos))
         }
     }
 

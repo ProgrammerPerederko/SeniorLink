@@ -87,10 +87,12 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.seniorlink.app.R
 import com.seniorlink.app.alarm.LembreteScheduler
-import com.seniorlink.app.data.FirestoreRepository
-import com.seniorlink.app.data.LembreteFirestore
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.data.EstadoEmergencia
+import com.seniorlink.app.data.Lembrete
 import com.seniorlink.app.location.LocationRepository
-import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.util.descreverTempoDecorrido
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
@@ -117,197 +119,6 @@ private val Texto = Color(0xFF18334D)
 private val TextoSecundario = Color(0xFF66788A)
 
 private val Borda = Color(0xFFE1E8EF)
-
-
-// ============================================================
-// PERFIL DO IDOSO (INTEGRADO COM REALTIME DATABASE E PREFERÊNCIAS)
-// ============================================================
-
-@Composable
-fun PerfilScreen(
-    onVoltar: () -> Unit
-) {
-    val context = LocalContext.current
-    val escala = SeniorLinkPrefs.escalaFonte
-    val altoContraste = SeniorLinkPrefs.altoContraste
-
-    val fundoAtual = if (altoContraste) Color.Black else Fundo
-    val cardFundo = if (altoContraste) Color(0xFF1A1A1A) else Branco
-    val tituloAtual = if (altoContraste) Color.Yellow else AzulEscuro
-    val subtituloAtual = if (altoContraste) Color.White else TextoSecundario
-
-    val perfilSalvo = SeniorLinkPrefs.perfilAtual
-
-    var nome by remember(perfilSalvo.nome) { mutableStateOf(perfilSalvo.nome) }
-    var idade by remember(perfilSalvo.idade) { mutableStateOf(perfilSalvo.idade) }
-    var sangue by remember(perfilSalvo.tipoSanguineo) { mutableStateOf(perfilSalvo.tipoSanguineo) }
-    var alergias by remember(perfilSalvo.alergias) { mutableStateOf(perfilSalvo.alergias) }
-    var condicoes by remember(perfilSalvo.condicoesMedicas) { mutableStateOf(perfilSalvo.condicoesMedicas) }
-    var contatoEmergencia by remember(perfilSalvo.contatoEmergencia) { mutableStateOf(perfilSalvo.contatoEmergencia) }
-    var endereco by remember(perfilSalvo.endereco) { mutableStateOf(perfilSalvo.endereco) }
-    var salvando by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        val idLocal = context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE)
-            .getString("id_idoso", "")
-            ?.trim()
-            .orEmpty()
-
-        val uid = idLocal.ifBlank {
-            FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-        }
-
-        SeniorLinkPrefs.carregarPerfilDoRealtimeDatabase(uid)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(fundoAtual)
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = 22.dp,
-                top = 42.dp,
-                end = 22.dp,
-                bottom = 24.dp
-            )
-    ) {
-
-        CabecalhoTela(
-            titulo = "Meu perfil",
-            subtitulo = "Informações importantes para sua segurança.",
-            onVoltar = onVoltar,
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(78.dp)
-                    .clip(CircleShape)
-                    .background(if (altoContraste) Color.Yellow else AzulPrincipal),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = nome.trim().firstOrNull()?.uppercase() ?: "M",
-                    fontSize = (32 * escala).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (altoContraste) Color.Black else Branco
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = nome.ifBlank { "Idoso" },
-                fontSize = (18 * escala).sp,
-                fontWeight = FontWeight.Bold,
-                color = tituloAtual
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        CardSecao("Informações pessoais", escala = escala, cardFundo = cardFundo, tituloCor = tituloAtual) {
-
-            Campo("Nome completo", nome, escala = escala) {
-                nome = it
-            }
-
-            Campo("Idade", idade, escala = escala) {
-                idade = it
-            }
-
-            Campo("Endereço residencial", endereco, escala = escala) {
-                endereco = it
-            }
-        }
-
-        CardSecao("Informações de saúde", escala = escala, cardFundo = cardFundo, tituloCor = tituloAtual) {
-
-            Campo("Tipo sanguíneo", sangue, escala = escala) {
-                sangue = it
-            }
-
-            Campo("Alergias", alergias, escala = escala) {
-                alergias = it
-            }
-
-            Campo("Condições e medicamentos em uso", condicoes, escala = escala) {
-                condicoes = it
-            }
-        }
-
-        CardSecao("Contato de emergência", escala = escala, cardFundo = cardFundo, tituloCor = tituloAtual) {
-
-            Campo("Telefone do contato", contatoEmergencia, escala = escala) {
-                contatoEmergencia = it
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Button(
-            onClick = {
-                salvando = true
-                val idLocal = context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE)
-                    .getString("id_idoso", "")
-                    ?.trim()
-                    .orEmpty()
-
-                val uid = idLocal.ifBlank {
-                    FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-                }
-
-                val novoPerfil = perfilSalvo.copy(
-                    uid = uid,
-                    nome = nome.trim(),
-                    idade = idade.trim(),
-                    tipoSanguineo = sangue.trim(),
-                    alergias = alergias.trim(),
-                    condicoesMedicas = condicoes.trim(),
-                    contatoEmergencia = contatoEmergencia.trim(),
-                    endereco = endereco.trim()
-                )
-                SeniorLinkPrefs.salvarPerfilNoRealtimeDatabase(
-                    perfil = novoPerfil,
-                    onSuccess = {
-                        salvando = false
-                        Toast.makeText(context, "Informações salvas com sucesso!", Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { erro ->
-                        salvando = false
-                        Toast.makeText(context, erro, Toast.LENGTH_LONG).show()
-                    }
-                )
-            },
-            enabled = !salvando,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Verde
-            )
-        ) {
-            Text(
-                text = if (salvando) "Salvando..." else "Salvar informações",
-                fontSize = (17 * escala).sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        RodapeTela(subtituloCor = subtituloAtual)
-    }
-}
 
 
 // ============================================================
@@ -383,12 +194,11 @@ fun LocalizacaoScreen(
     idosoId: String = ""
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
-    val idosoIdLocal = remember {
-        prefs.getString("id_idoso", "")?.trim().orEmpty()
-    }
+    // Sem idosoId: este aparelho é o do idoso e publica a própria posição.
+    // Com idosoId: responsável ou cuidador acompanhando a posição publicada.
+    val idosoIdLocal = remember(idosoId) { if (idosoId.isBlank()) Sessao.idosoId(context) else "" }
     val locationRepository = remember(idosoIdLocal) {
-        LocationRepository(context, legacyUserId = idosoIdLocal)
+        LocationRepository(context, idosoId = idosoIdLocal)
     }
 
     var localizacaoLocal by remember { mutableStateOf<Location?>(null) }
@@ -400,23 +210,33 @@ fun LocalizacaoScreen(
     var rastreamentoAtivo by remember { mutableStateOf(false) }
     var mensagemStatus by remember { mutableStateOf("Aguardando sinal de GPS...") }
 
-    // MODO RESPONSÁVEL: Escuta a localização do idoso no Firebase Realtime Database
+    LaunchedEffect(idosoId) {
+        if (idosoId.isNotBlank()) {
+            FirebaseDatabase.getInstance().getReference("usuarios").child(idosoId).child("nome")
+                .get()
+                .addOnSuccessListener { snap ->
+                    snap.getValue(String::class.java)?.takeIf { it.isNotBlank() }?.let { nomeIdosoRemoto = it }
+                }
+        }
+    }
+
+    // MODO ACOMPANHAMENTO: escuta a localização publicada pelo aparelho do idoso
     DisposableEffect(idosoId) {
         if (idosoId.isNotBlank()) {
             val ref = FirebaseDatabase.getInstance().getReference("localizacoes").child(idosoId)
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
-                    nomeIdosoRemoto = snapshot.child("nome").getValue(String::class.java) ?: "Idoso"
                     val lat = snapshot.child("latitude").getValue(Double::class.java)
                     val lng = snapshot.child("longitude").getValue(Double::class.java)
                     val prec = snapshot.child("precisao").getValue(Double::class.java)?.toFloat()
+                    val timestamp = snapshot.child("timestamp").getValue(Long::class.java)
 
                     if (lat != null && lng != null) {
                         latRemota = lat
                         lngRemota = lng
                         precisaoRemota = prec
                         rastreamentoAtivo = true
-                        mensagemStatus = "Localização de $nomeIdosoRemoto recebida em tempo real."
+                        mensagemStatus = "Última atualização: " + descreverTempoDecorrido(timestamp)
                     } else {
                         rastreamentoAtivo = false
                         mensagemStatus = "Aguardando $nomeIdosoRemoto abrir o aplicativo e liberar o GPS."
@@ -424,7 +244,7 @@ fun LocalizacaoScreen(
                 }
 
                 override fun onCancelled(error: DatabaseError) {
-                    mensagemStatus = "Erro ao buscar localização: ${error.message}"
+                    mensagemStatus = "Sem permissão para ver esta localização."
                 }
             }
             ref.addValueEventListener(listener)
@@ -710,49 +530,37 @@ fun LocalizacaoScreen(
 @Composable
 fun LembretesScreen(
     onVoltar: () -> Unit,
-    idosoId: String = "",
-    @Suppress("UNUSED_PARAMETER")
-    onNovoLembrete: () -> Unit = {}
+    idosoId: String = ""
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val repo = remember { FirestoreRepository() }
+    val repo = remember { SeniorLinkRepository() }
 
-    val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
-    val idAlvo = remember(idosoId) {
-        idosoId.ifBlank { prefs.getString("id_idoso", "") ?: "" }
-    }
+    // Sem idosoId explícito, a tela é do próprio idoso neste aparelho.
+    val aparelhoDoIdoso = idosoId.isBlank()
+    val idAlvo = remember(idosoId) { idosoId.ifBlank { Sessao.idosoId(context) } }
 
-    val lembretes by repo.observarLembretesPorIdoso(idAlvo).collectAsState(initial = emptyList())
+    val lembretesRemotos by repo.observarLembretesPorIdoso(idAlvo)
+        .collectAsState(initial = null as List<Lembrete>?)
+    val lembretes = lembretesRemotos.orEmpty()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
 
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (aparelhoDoIdoso && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
 
-    LaunchedEffect(lembretes) {
-        if (idosoId.isBlank()) {
-            lembretes.forEach { item ->
-                if (!item.concluido) {
-                    LembreteScheduler.agendarLembrete(
-                        context = context,
-                        id = item.id,
-                        titulo = item.titulo,
-                        horario = item.horario,
-                        categoria = item.categoria,
-                        idosoId = idAlvo
-                    )
-                } else {
-                    LembreteScheduler.cancelarLembrete(context, item.id)
-                }
-            }
+    // Os alarmes tocam no aparelho do idoso; nos demais a tela só gerencia a lista.
+    LaunchedEffect(lembretesRemotos) {
+        val lista = lembretesRemotos
+        if (aparelhoDoIdoso && lista != null) {
+            LembreteScheduler.sincronizar(context, idAlvo, lista)
         }
     }
 
@@ -877,14 +685,23 @@ fun LembretesScreen(
                             lembrete = lembrete,
                             onAlternarConcluido = {
                                 coroutineScope.launch {
-                                    repo.alternarConcluidoLembretePorIdoso(idAlvo, lembrete.id, lembrete.concluido)
+                                    runCatching {
+                                        repo.alternarConcluidoLembretePorIdoso(idAlvo, lembrete.id, lembrete.concluido)
+                                    }.onFailure {
+                                        Toast.makeText(context, "Não foi possível atualizar o lembrete.", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             onExcluir = {
                                 coroutineScope.launch {
-                                    LembreteScheduler.cancelarLembrete(context, lembrete.id)
-                                    repo.excluirLembretePorIdoso(idAlvo, lembrete.id)
-                                    Toast.makeText(context, "Lembrete removido", Toast.LENGTH_SHORT).show()
+                                    runCatching { repo.excluirLembretePorIdoso(idAlvo, lembrete.id) }
+                                        .onSuccess {
+                                            LembreteScheduler.cancelarLembrete(context, lembrete.id)
+                                            Toast.makeText(context, "Lembrete removido", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .onFailure {
+                                            Toast.makeText(context, "Não foi possível remover o lembrete.", Toast.LENGTH_SHORT).show()
+                                        }
                                 }
                             }
                         )
@@ -1041,8 +858,13 @@ fun LembretesScreen(
                                 Toast.makeText(context, "Nenhum idoso identificado.", Toast.LENGTH_SHORT).show()
                             } else {
                                 coroutineScope.launch {
-                                    repo.salvarLembretePorIdoso(idAlvo, tituloNovo.trim(), horarioSelecionado, categoriaSelecionada)
-                                    Toast.makeText(context, "Alarme agendado para às $horarioSelecionado!", Toast.LENGTH_SHORT).show()
+                                    runCatching {
+                                        repo.salvarLembretePorIdoso(idAlvo, tituloNovo.trim(), horarioSelecionado, categoriaSelecionada)
+                                    }.onSuccess {
+                                        Toast.makeText(context, "Lembrete criado para as $horarioSelecionado!", Toast.LENGTH_SHORT).show()
+                                    }.onFailure {
+                                        Toast.makeText(context, "Não foi possível salvar o lembrete.", Toast.LENGTH_LONG).show()
+                                    }
                                     mostrarNovoModal = false
                                 }
                             }
@@ -1065,7 +887,7 @@ fun LembretesScreen(
 
 @Composable
 private fun CardLembreteBonito(
-    lembrete: LembreteFirestore,
+    lembrete: Lembrete,
     onAlternarConcluido: () -> Unit,
     onExcluir: () -> Unit
 ) {
@@ -1281,82 +1103,70 @@ fun AprenderScreen(
 
 @Composable
 fun EmergenciaScreen(
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    idosoId: String = ""
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
+    val repo = remember { SeniorLinkRepository() }
 
-    // Fallback robusto para garantir que o idosoId nunca fique em branco
-    val authUid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
-    val idosoId = remember {
-        val saved = prefs.getString("id_idoso", "") ?: ""
-        if (saved.isNotBlank()) saved else authUid
-    }
-    val nomeIdoso = remember {
-        val savedName = prefs.getString("nome_idoso", "") ?: ""
-        if (savedName.isNotBlank()) savedName else (FirebaseAuth.getInstance().currentUser?.displayName ?: "Idoso")
+    // Sem idosoId explícito, quem pede ajuda é o idoso deste aparelho.
+    val aparelhoDoIdoso = idosoId.isBlank()
+    val idAlvo = remember(idosoId) { idosoId.ifBlank { Sessao.idosoId(context) } }
+    var nomeIdoso by remember { mutableStateOf(Sessao.nomeIdoso(context).ifBlank { "Idoso" }) }
+
+    LaunchedEffect(idAlvo) {
+        if (idAlvo.isNotBlank()) {
+            FirebaseDatabase.getInstance().getReference("usuarios").child(idAlvo).child("nome")
+                .get()
+                .addOnSuccessListener { snap ->
+                    snap.getValue(String::class.java)?.takeIf { it.isNotBlank() }?.let { nomeIdoso = it }
+                }
+        }
     }
 
-    val repo = remember { FirestoreRepository() }
-    val idosoIdLocal = remember {
-        prefs.getString("id_idoso", "")?.trim().orEmpty()
+    // Só o aparelho do idoso publica a posição (localizacoes/{idosoId}).
+    val locationRepo = remember(idAlvo, aparelhoDoIdoso) {
+        LocationRepository(context, idosoId = if (aparelhoDoIdoso) idAlvo else "")
     }
-    val locationRepo = remember(idosoIdLocal) {
-        LocationRepository(context, legacyUserId = idosoIdLocal)
-    }
+
+    // O estado vem do banco: ao reabrir a tela, um alerta ativo continua visível.
+    val estado by repo.observarEmergencia(idAlvo).collectAsState(initial = EstadoEmergencia())
+    val alertaAtivo = estado.ativo
 
     var confirmar by remember { mutableStateOf(false) }
-    var alertaAtivo by remember { mutableStateOf(false) }
     var ultimaLoc by remember { mutableStateOf<Location?>(null) }
 
-    DisposableEffect(alertaAtivo) {
-        if (alertaAtivo && idosoId.isNotBlank()) {
-            val temPermissao = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
+    val temPermissaoLocalizacao = {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
 
-            if (temPermissao) {
-                locationRepo.iniciarAtualizacao { loc ->
-                    ultimaLoc = loc
-                    val dadosLoc = mapOf(
-                        "latitude" to loc.latitude,
-                        "longitude" to loc.longitude,
-                        "precisao" to loc.accuracy.toDouble(),
-                        "atualizadoEm" to System.currentTimeMillis()
-                    )
-                    // A localização segue o mesmo caminho usado por LocationRepository:
-                    // localizacoes/{idosoId}.
-                    FirebaseDatabase.getInstance()
-                        .getReference("localizacoes")
-                        .child(idosoId)
-                        .setValue(dadosLoc)
-
-                    FirebaseDatabase.getInstance()
-                        .getReference("emergencias")
-                        .child(idosoId)
-                        .setValue(
-                            mapOf(
-                                "idosoId" to idosoId,
-                                "nome" to nomeIdoso,
-                                "latitude" to loc.latitude,
-                                "longitude" to loc.longitude,
-                                "timestamp" to System.currentTimeMillis(),
-                                "status" to "ativo"
-                            )
-                        )
-
-                    repo.dispararEmergencia(idosoId, nomeIdoso, loc.latitude, loc.longitude) {}
-                }
-            } else {
-                repo.dispararEmergencia(idosoId, nomeIdoso, null, null) {}
+    // Enquanto o alerta está ativo, a posição do alerta acompanha o GPS do idoso.
+    DisposableEffect(alertaAtivo, aparelhoDoIdoso) {
+        if (alertaAtivo && aparelhoDoIdoso && idAlvo.isNotBlank() && temPermissaoLocalizacao()) {
+            locationRepo.iniciarAtualizacao { loc ->
+                ultimaLoc = loc
+                repo.atualizarLocalizacaoEmergencia(idAlvo, loc.latitude, loc.longitude)
             }
         }
         onDispose {
             locationRepo.pararAtualizacao()
+        }
+    }
+
+    fun pedirAjuda() {
+        if (idAlvo.isBlank()) {
+            Toast.makeText(context, "Nenhum idoso vinculado a este aparelho.", Toast.LENGTH_LONG).show()
+            return
+        }
+        repo.dispararEmergencia(
+            idosoId = idAlvo,
+            nomeIdoso = nomeIdoso,
+            latitude = ultimaLoc?.latitude,
+            longitude = ultimaLoc?.longitude
+        ) { sucesso ->
+            val mensagem = if (sucesso) "Alerta urgente enviado!" else "Não foi possível enviar o alerta. Verifique a internet e ligue para alguém."
+            Toast.makeText(context, mensagem, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1465,10 +1275,7 @@ fun EmergenciaScreen(
                 } else {
                     Button(
                         onClick = {
-                            alertaAtivo = false
-                            FirebaseDatabase.getInstance().getReference("emergencias").child(idosoId).removeValue()
-                            FirebaseDatabase.getInstance().getReference("usuarios").child(idosoId).child("alertaAtivo").setValue(false)
-                            repo.encerrarEmergencia(idosoId)
+                            repo.encerrarEmergencia(idAlvo)
                             Toast.makeText(context, "Alerta encerrado.", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier
@@ -1520,28 +1327,7 @@ fun EmergenciaScreen(
                 Button(
                     onClick = {
                         confirmar = false
-                        alertaAtivo = true
-
-                        // Gravação forçada em Realtime Database para garantir envio ao responsável
-                        val emergencyData = mapOf(
-                            "idosoId" to idosoId,
-                            "nome" to nomeIdoso,
-                            "latitude" to (ultimaLoc?.latitude ?: 0.0),
-                            "longitude" to (ultimaLoc?.longitude ?: 0.0),
-                            "timestamp" to System.currentTimeMillis(),
-                            "status" to "ativo"
-                        )
-                        FirebaseDatabase.getInstance().getReference("emergencias").child(idosoId).setValue(emergencyData)
-                        FirebaseDatabase.getInstance().getReference("usuarios").child(idosoId).child("alertaAtivo").setValue(true)
-
-                        repo.dispararEmergencia(
-                            idosoId = idosoId,
-                            nomeIdoso = nomeIdoso,
-                            latitude = ultimaLoc?.latitude,
-                            longitude = ultimaLoc?.longitude
-                        ) {
-                            Toast.makeText(context, "Alerta urgente enviado!", Toast.LENGTH_LONG).show()
-                        }
+                        pedirAjuda()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Vermelho)
                 ) {
@@ -1673,31 +1459,6 @@ private fun CardSecao(
             conteudo()
         }
     }
-}
-
-
-// ============================================================
-// CAMPO
-// ============================================================
-
-@Composable
-private fun Campo(
-    titulo: String,
-    valor: String,
-    escala: Float = 1.0f,
-    aoAlterar: (String) -> Unit
-) {
-
-    OutlinedTextField(
-        value = valor,
-        onValueChange = aoAlterar,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        textStyle = LocalTextStyle.current.copy(fontSize = (16 * escala).sp),
-        label = {
-            Text(titulo, fontSize = (14 * escala).sp)
-        }
-    )
 }
 
 

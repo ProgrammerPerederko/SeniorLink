@@ -32,7 +32,7 @@ Firebase Authentication está integrado para:
 - Google Sign-In;
 - logout.
 
-O Idoso ainda possui um fluxo legado por PIN no Realtime Database.
+O Idoso entra com autenticação anônima e um código de acesso de uso único gerado pelo responsável. O PIN foi removido.
 
 ## Banco
 
@@ -55,11 +55,9 @@ As preferências de fonte, contraste e leitura de voz agora são persistidas loc
 
 `LocationRepository` usa `FusedLocationProviderClient`.
 
-Em produção autenticada:
+A posição é publicada pelo aparelho do idoso em:
 
-`localizacoes/{auth.uid}`
-
-Em debug, o fluxo legado do Idoso pode usar o `id_idoso` salvo localmente; `idoso_teste` permanece somente como fallback.
+`localizacoes/{idosoId}`
 
 A Home e a tela dedicada de localização utilizam o mesmo repositório e o mesmo caminho do Firebase.
 
@@ -73,10 +71,7 @@ O agendamento local também carrega o `idosoId`. Assim, a tela de alarme consegu
 
 ## Emergência
 
-Os alertas são registrados em:
-
-- `emergencias/{idosoId}`;
-- `usuarios/{idosoId}/emergencia_ativa`.
+Os alertas são registrados somente em `emergencias/{idosoId}`.
 
 A localização usada no alerta segue `localizacoes/{idosoId}`.
 
@@ -96,14 +91,7 @@ Correções relevantes desta revisão:
 
 ## Pendências
 
-Ainda são necessárias:
-
-1. Security Rules;
-2. vínculo Responsável → Idoso por UID;
-3. vínculo Cuidador → Idoso por UID;
-4. autenticação definitiva do Idoso;
-5. remoção do PIN remoto;
-6. remoção de `idoso_teste`;
-7. testes de acesso cruzado;
-8. rotação da chave do Maps exposta no histórico;
-9. política de retenção de localização.
+1. testes automatizados das Security Rules no emulador;
+2. política de retenção de localização;
+3. tela para remover cuidadores;
+4. separar as telas grandes (`FeatureScreens.kt`, `ManagementScreens.kt`) em arquivos menores com ViewModels.

@@ -1,6 +1,7 @@
 package com.seniorlink.app
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,25 +22,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
 import com.google.firebase.auth.FirebaseAuth
-
-// Imports explícitos de todas as telas do projeto
-import com.seniorlink.app.ui.screens.HomeScreen
-import com.seniorlink.app.ui.screens.PerfilIdosoScreen
-import com.seniorlink.app.ui.screens.PainelResponsavelScreen
-import com.seniorlink.app.ui.screens.LoginSeniorLinkScreen
-import com.seniorlink.app.ui.screens.CadastroSeniorLinkScreen
-import com.seniorlink.app.ui.screens.SplashScreen
-import com.seniorlink.app.ui.screens.LocalizacaoScreen
-import com.seniorlink.app.ui.screens.PerfilScreen
-import com.seniorlink.app.ui.screens.LembretesScreen
-import com.seniorlink.app.ui.screens.ContatosConfiancaScreen
-import com.seniorlink.app.ui.screens.NovoLembreteScreen
-import com.seniorlink.app.ui.screens.EmergenciaScreen
-import com.seniorlink.app.ui.screens.TreinamentoResponsavelScreen
-import com.seniorlink.app.ui.screens.CuidadorScreen
+import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.navigation.Navegacao
+import com.seniorlink.app.services.AlertaBackgroundService
 import com.seniorlink.app.ui.screens.AprenderScreen
-import com.seniorlink.app.ui.screens.JogosScreen
+import com.seniorlink.app.ui.screens.CadastroSeniorLinkScreen
 import com.seniorlink.app.ui.screens.ConfiguracoesSeniorLinkScreen
+import com.seniorlink.app.ui.screens.ContatosConfiancaScreen
+import com.seniorlink.app.ui.screens.CuidadorScreen
+import com.seniorlink.app.ui.screens.EmergenciaScreen
+import com.seniorlink.app.ui.screens.HomeScreen
+import com.seniorlink.app.ui.screens.JogosScreen
+import com.seniorlink.app.ui.screens.LembretesScreen
+import com.seniorlink.app.ui.screens.LocalizacaoScreen
+import com.seniorlink.app.ui.screens.LoginSeniorLinkScreen
+import com.seniorlink.app.ui.screens.PainelResponsavelScreen
+import com.seniorlink.app.ui.screens.PerfilIdosoScreen
+import com.seniorlink.app.ui.screens.SplashScreen
+import com.seniorlink.app.ui.screens.TreinamentoResponsavelScreen
 import com.seniorlink.app.ui.theme.SeniorLinkTheme
 
 class MainActivity : ComponentActivity() {
@@ -51,280 +52,175 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        com.seniorlink.app.model.SeniorLinkPrefs.inicializar(applicationContext)
-
-        val abrirOnboarding = intent.getBooleanExtra("abrir_onboarding", false)
-        val abrirLogin = intent.getBooleanExtra("abrir_login", false)
-        val abrirInicio = intent.getBooleanExtra("abrir_inicio", false)
+        SeniorLinkPrefs.inicializar(applicationContext)
 
         setContent {
             SeniorLinkTheme {
                 Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                    SeniorLinkApp(
-                        abrirOnboardingDireto = abrirOnboarding,
-                        abrirLoginDireto = abrirLogin,
-                        abrirInicioDireto = abrirInicio
-                    )
+                    SeniorLinkApp()
                 }
             }
         }
     }
 }
 
+/** Encerra a sessão: para o monitoramento, limpa os dados locais e sai do Firebase. */
+fun encerrarSessao(context: Context) {
+    context.stopService(Intent(context, AlertaBackgroundService::class.java))
+    Sessao.limpar(context)
+    FirebaseAuth.getInstance().signOut()
+}
+
 @Composable
-fun SeniorLinkApp(
-    abrirOnboardingDireto: Boolean = false,
-    abrirLoginDireto: Boolean = false,
-    abrirInicioDireto: Boolean = false
-) {
+fun SeniorLinkApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
-    val onboardingJaVisto = remember { prefs.getBoolean("onboarding_concluido", false) }
 
-    val usuarioLogado = remember { FirebaseAuth.getInstance().currentUser }
-
-    // Usando rememberSaveable para manter a tela atual mesmo quando o celular é girado
     var telaAtual by rememberSaveable {
         mutableStateOf(
-            when {
-                abrirOnboardingDireto -> "onboarding"
-                abrirLoginDireto -> "login"
-                abrirInicioDireto -> "inicio"
-                !onboardingJaVisto -> "onboarding"
-                usuarioLogado != null -> "inicio"
-                else -> "login"
-            }
+            Navegacao.rotaInicial(
+                onboardingConcluido = prefs.getBoolean("onboarding_concluido", false),
+                usuarioAutenticado = FirebaseAuth.getInstance().currentUser != null,
+                papel = Sessao.papel(context),
+                idosoId = Sessao.idosoId(context)
+            )
         )
     }
 
-    var idosoIdParaMapa by remember { mutableStateOf("") }
-    var idosoIdSelecionadoResp by remember { mutableStateOf("") }
+    // Idoso escolhido no painel do responsável para as telas de detalhe.
+    var idosoSelecionadoResp by rememberSaveable { mutableStateOf("") }
+
+    val sair: () -> Unit = {
+        encerrarSessao(context)
+        idosoSelecionadoResp = ""
+        telaAtual = "login"
+    }
 
     val telasRaiz = setOf("onboarding", "login", "inicio", "responsavel", "cuidador")
 
     BackHandler(enabled = telaAtual !in telasRaiz) {
-        telaAtual = when (telaAtual) {
-            "cadastro", "responsavel_adicionar_idoso" -> "login"
-            "responsavel_localizacao",
-            "responsavel_ficha",
-            "responsavel_lembretes",
-            "responsavel_contatos",
-            "responsavel_emergencia",
-            "responsavel_treinamento" -> "responsavel"
-            "responsavel_novo_lembrete" -> "responsavel_lembretes"
-            "cuidador_agenda",
-            "cuidador_localizacao",
-            "cuidador_emergencia",
-            "cuidador_orientacoes" -> "cuidador"
-            "novo_lembrete" -> "lembretes"
-            "perfil",
-            "localizacao",
-            "lembretes",
-            "emergencia",
-            "aprender",
-            "jogos",
-            "contatos",
-            "configuracoes" -> "inicio"
-            "configuracoes_contatos",
-            "treinamento_responsavel" -> "configuracoes"
+        telaAtual = when {
+            telaAtual == "cadastro" -> "login"
+            telaAtual.startsWith("responsavel_") -> "responsavel"
+            telaAtual.startsWith("cuidador_") -> "cuidador"
+            telaAtual == "configuracoes_contatos" || telaAtual == "treinamento_responsavel" -> "configuracoes"
             else -> "inicio"
         }
     }
 
     when (telaAtual) {
-        "onboarding" -> {
-            SplashScreen(
-                onContinuar = {
-                    prefs.edit {
-                        putBoolean("onboarding_concluido", true)
-                    }
-                    telaAtual = "login"
-                }
-            )
-        }
+        "onboarding" -> SplashScreen(
+            onContinuar = {
+                prefs.edit { putBoolean("onboarding_concluido", true) }
+                telaAtual = "login"
+            }
+        )
 
-        "login" -> {
-            LoginSeniorLinkScreen(
-                onEntrar = { telaAtual = "inicio" },
-                onEntrarResponsavel = { telaAtual = "responsavel" },
-                onEntrarCuidador = { telaAtual = "cuidador" },
-                onCriarConta = { telaAtual = "cadastro" },
-                onEsqueciSenha = { /* Próxima etapa */ }
-            )
-        }
+        "login" -> LoginSeniorLinkScreen(
+            onEntrar = { telaAtual = "inicio" },
+            onEntrarResponsavel = { telaAtual = "responsavel" },
+            onEntrarCuidador = { telaAtual = "cuidador" },
+            onCriarConta = { telaAtual = "cadastro" }
+        )
 
-        "cadastro" -> {
-            CadastroSeniorLinkScreen(
-                onVoltar = { telaAtual = "login" },
-                onEntrarIdoso = { telaAtual = "inicio" },
-                onEntrarResponsavel = { telaAtual = "responsavel" },
-                onEntrarCuidador = { telaAtual = "cuidador" }
-            )
-        }
+        "cadastro" -> CadastroSeniorLinkScreen(
+            onVoltar = { telaAtual = "login" },
+            onEntrarIdoso = { telaAtual = "inicio" },
+            onEntrarResponsavel = { telaAtual = "responsavel" },
+            onEntrarCuidador = { telaAtual = "cuidador" }
+        )
 
-        "inicio" -> {
-            HomeScreen(
-                onNavigate = { destino ->
-                    telaAtual = normalizarDestino(destino)
-                }
-            )
-        }
+        // ------------------------------------------------------------
+        // RESPONSÁVEL
+        // ------------------------------------------------------------
+        "responsavel" -> PainelResponsavelScreen(
+            onSair = sair,
+            onIrParaLocalizacao = { id ->
+                idosoSelecionadoResp = id
+                telaAtual = "responsavel_localizacao"
+            },
+            onIrParaAgenda = { id ->
+                idosoSelecionadoResp = id
+                telaAtual = "responsavel_lembretes"
+            },
+            onIrParaContatos = { id ->
+                idosoSelecionadoResp = id
+                telaAtual = "responsavel_contatos"
+            },
+            onIrParaTreinamento = { telaAtual = "responsavel_treinamento" }
+        )
 
-        "responsavel" -> {
-            PainelResponsavelScreen(
-                onVoltar = {
-                    FirebaseAuth.getInstance().signOut()
-                    telaAtual = "login"
-                },
-                onIrParaLocalizacao = { idIdoso ->
-                    idosoIdParaMapa = idIdoso
-                    telaAtual = "responsavel_localizacao"
-                },
-                onIrParaAgenda = { idIdoso ->
-                    idosoIdSelecionadoResp = idIdoso
-                    telaAtual = "responsavel_lembretes"
-                },
-                onIrParaFicha = { telaAtual = "responsavel_ficha" },
-                onIrParaContatos = { idIdoso ->
-                    idosoIdSelecionadoResp = idIdoso
-                    telaAtual = "responsavel_contatos"
-                },
-                onIrParaTreinamento = { telaAtual = "responsavel_treinamento" },
-                onAdicionarIdoso = { telaAtual = "responsavel_adicionar_idoso" }
-            )
-        }
+        "responsavel_localizacao" -> LocalizacaoScreen(
+            idosoId = idosoSelecionadoResp,
+            onVoltar = { telaAtual = "responsavel" }
+        )
 
-        "responsavel_adicionar_idoso" -> {
-            CadastroSeniorLinkScreen(
-                onVoltar = { telaAtual = "responsavel" },
-                onEntrarIdoso = { telaAtual = "responsavel" },
-                onEntrarResponsavel = { telaAtual = "responsavel" },
-                onEntrarCuidador = { telaAtual = "responsavel" }
-            )
-        }
+        "responsavel_lembretes" -> LembretesScreen(
+            idosoId = idosoSelecionadoResp,
+            onVoltar = { telaAtual = "responsavel" }
+        )
 
-        "responsavel_localizacao" -> {
-            LocalizacaoScreen(
-                idosoId = idosoIdParaMapa,
-                onVoltar = {
-                    idosoIdParaMapa = ""
-                    telaAtual = "responsavel"
-                }
-            )
-        }
+        "responsavel_contatos" -> ContatosConfiancaScreen(
+            idosoId = idosoSelecionadoResp,
+            onVoltar = { telaAtual = "responsavel" }
+        )
 
-        "responsavel_ficha" -> PerfilScreen(onVoltar = { telaAtual = "responsavel" })
-
-        "responsavel_lembretes" -> {
-            LembretesScreen(
-                idosoId = idosoIdSelecionadoResp,
-                onVoltar = { telaAtual = "responsavel" },
-                onNovoLembrete = { telaAtual = "responsavel_novo_lembrete" }
-            )
-        }
-
-        "responsavel_contatos" -> {
-            ContatosConfiancaScreen(
-                idosoId = idosoIdSelecionadoResp,
-                onVoltar = { telaAtual = "responsavel" }
-            )
-        }
-
-        "responsavel_novo_lembrete" -> {
-            NovoLembreteScreen(
-                onVoltar = { telaAtual = "responsavel_lembretes" },
-                onSalvar = { telaAtual = "responsavel_lembretes" }
-            )
-        }
-
-        "responsavel_emergencia" -> EmergenciaScreen(onVoltar = { telaAtual = "responsavel" })
         "responsavel_treinamento" -> TreinamentoResponsavelScreen { telaAtual = "responsavel" }
 
-        "cuidador" -> {
-            CuidadorScreen(
-                onVoltar = {
-                    FirebaseAuth.getInstance().signOut()
-                    telaAtual = "login"
-                },
-                onAgenda = { telaAtual = "cuidador_agenda" },
-                onLocalizacao = { telaAtual = "cuidador_localizacao" },
-                onEmergencia = { telaAtual = "cuidador_emergencia" },
-                onOrientacoes = { telaAtual = "cuidador_orientacoes" }
-            )
-        }
+        // ------------------------------------------------------------
+        // CUIDADOR (o idoso acompanhado fica salvo na Sessao)
+        // ------------------------------------------------------------
+        "cuidador" -> CuidadorScreen(
+            onSair = sair,
+            onAgenda = { telaAtual = "cuidador_agenda" },
+            onLocalizacao = { telaAtual = "cuidador_localizacao" },
+            onEmergencia = { telaAtual = "cuidador_emergencia" },
+            onOrientacoes = { telaAtual = "cuidador_orientacoes" }
+        )
 
-        "cuidador_agenda" -> {
-            LembretesScreen(
-                onVoltar = { telaAtual = "cuidador" },
-                onNovoLembrete = { telaAtual = "responsavel_novo_lembrete" }
-            )
-        }
+        "cuidador_agenda" -> LembretesScreen(
+            idosoId = Sessao.idosoId(context),
+            onVoltar = { telaAtual = "cuidador" }
+        )
 
-        "cuidador_localizacao" -> LocalizacaoScreen(onVoltar = { telaAtual = "cuidador" })
-        "cuidador_emergencia" -> EmergenciaScreen(onVoltar = { telaAtual = "cuidador" })
+        "cuidador_localizacao" -> LocalizacaoScreen(
+            idosoId = Sessao.idosoId(context),
+            onVoltar = { telaAtual = "cuidador" }
+        )
+
+        "cuidador_emergencia" -> EmergenciaScreen(
+            idosoId = Sessao.idosoId(context),
+            onVoltar = { telaAtual = "cuidador" }
+        )
+
         "cuidador_orientacoes" -> TreinamentoResponsavelScreen { telaAtual = "cuidador" }
 
+        // ------------------------------------------------------------
+        // IDOSO
+        // ------------------------------------------------------------
+        "inicio" -> HomeScreen(
+            onNavigate = { destino -> telaAtual = Navegacao.normalizarDestino(destino) }
+        )
+
         "perfil" -> PerfilIdosoScreen(onVoltar = { telaAtual = "inicio" })
-
         "localizacao" -> LocalizacaoScreen(onVoltar = { telaAtual = "inicio" })
-
-        "lembretes" -> {
-            LembretesScreen(
-                onVoltar = { telaAtual = "inicio" },
-                onNovoLembrete = { telaAtual = "novo_lembrete" }
-            )
-        }
-
-        "novo_lembrete" -> {
-            NovoLembreteScreen(
-                onVoltar = { telaAtual = "lembretes" },
-                onSalvar = { telaAtual = "lembretes" }
-            )
-        }
-
+        "lembretes" -> LembretesScreen(onVoltar = { telaAtual = "inicio" })
         "emergencia" -> EmergenciaScreen(onVoltar = { telaAtual = "inicio" })
         "aprender" -> AprenderScreen(onVoltar = { telaAtual = "inicio" })
         "jogos" -> JogosScreen(onVoltar = { telaAtual = "inicio" })
         "contatos" -> ContatosConfiancaScreen(onVoltar = { telaAtual = "inicio" })
         "configuracoes_contatos" -> ContatosConfiancaScreen(onVoltar = { telaAtual = "configuracoes" })
 
-        "configuracoes" -> {
-            ConfiguracoesSeniorLinkScreen(
-                onVoltar = { telaAtual = "inicio" },
-                onPerfil = { telaAtual = "perfil" },
-                onContatos = { telaAtual = "configuracoes_contatos" },
-                onTreinamentoResponsavel = { telaAtual = "treinamento_responsavel" },
-                onLogout = {
-                    FirebaseAuth.getInstance().signOut()
-                    telaAtual = "login"
-                }
-            )
-        }
+        "configuracoes" -> ConfiguracoesSeniorLinkScreen(
+            onVoltar = { telaAtual = "inicio" },
+            onPerfil = { telaAtual = "perfil" },
+            onContatos = { telaAtual = "configuracoes_contatos" },
+            onTreinamentoResponsavel = { telaAtual = "treinamento_responsavel" },
+            onLogout = sair
+        )
 
         "treinamento_responsavel" -> TreinamentoResponsavelScreen { telaAtual = "configuracoes" }
+
         else -> telaAtual = "inicio"
-    }
-}
-
-fun normalizarDestino(destino: String): String {
-    val destinoNormalizado = destino
-        .trim().lowercase().replace(" ", "")
-        .replace("ã", "a").replace("á", "a").replace("â", "a").replace("à", "a")
-        .replace("ç", "c").replace("é", "e").replace("ê", "e").replace("í", "i")
-        .replace("ó", "o").replace("ô", "o").replace("õ", "o").replace("ú", "u")
-
-    return when (destinoNormalizado) {
-        "perfil", "meuperfil" -> "perfil"
-        "localizacao" -> "localizacao"
-        "lembretes" -> "lembretes"
-        "novolembrete", "adicionarlembrete" -> "novo_lembrete"
-        "aprender" -> "aprender"
-        "emergencia" -> "emergencia"
-        "contatos", "contatosdeconfianca" -> "contatos"
-        "configuracoes", "configuracao" -> "configuracoes"
-        "treinamentoresponsavel" -> "treinamento_responsavel"
-        "jogos", "jogo", "cacapalavras" -> "jogos"
-        "inicio", "home" -> "inicio"
-        else -> "inicio"
     }
 }

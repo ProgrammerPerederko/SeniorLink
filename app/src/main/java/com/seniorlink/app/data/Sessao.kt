@@ -1,0 +1,59 @@
+package com.seniorlink.app.data
+
+import android.content.Context
+import androidx.core.content.edit
+
+/** Perfis de uso do aplicativo. Os mesmos valores são validados nas Security Rules. */
+object Papel {
+    const val IDOSO = "idoso"
+    const val RESPONSAVEL = "responsavel"
+    const val CUIDADOR = "cuidador"
+
+    val todos = setOf(IDOSO, RESPONSAVEL, CUIDADOR)
+}
+
+/**
+ * Estado local da sessão: qual perfil está usando este aparelho e qual idoso
+ * está selecionado. A autorização real é feita pelas Security Rules a partir
+ * de `usuarios/{idosoId}/membros/{auth.uid}`; estes dados só guiam a navegação.
+ */
+object Sessao {
+    private const val PREFS = "seniorlink_prefs"
+    private const val KEY_PAPEL = "papel"
+    private const val KEY_ID_IDOSO = "id_idoso"
+    private const val KEY_NOME_IDOSO = "nome_idoso"
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun papel(context: Context): String? =
+        prefs(context).getString(KEY_PAPEL, null)?.takeIf { it in Papel.todos }
+
+    fun salvarPapel(context: Context, papel: String) {
+        prefs(context).edit { putString(KEY_PAPEL, papel) }
+    }
+
+    fun idosoId(context: Context): String =
+        prefs(context).getString(KEY_ID_IDOSO, null)?.trim().orEmpty()
+
+    fun nomeIdoso(context: Context): String =
+        prefs(context).getString(KEY_NOME_IDOSO, null)?.trim().orEmpty()
+
+    fun selecionarIdoso(context: Context, idosoId: String, nome: String) {
+        prefs(context).edit {
+            putString(KEY_ID_IDOSO, idosoId)
+            putString(KEY_NOME_IDOSO, nome)
+        }
+    }
+
+    /** Apaga os dados da sessão, preservando preferências como tamanho de fonte. */
+    fun limpar(context: Context) {
+        prefs(context).edit {
+            remove(KEY_PAPEL)
+            remove(KEY_ID_IDOSO)
+            remove(KEY_NOME_IDOSO)
+            remove("idoso_id")
+            remove("email_responsavel")
+        }
+    }
+}
