@@ -79,10 +79,10 @@ Esta auditoria registra tanto correções já aplicadas quanto riscos que depend
 
 ## Riscos ainda existentes
 
-1. As regras ainda não têm testes automatizados no Firebase Emulator.
-2. A retenção de localização e do histórico de emergências não está definida.
-3. Dados criados no modelo antigo (com PIN e sem `membros`) ficam inacessíveis e devem ser apagados ou migrados.
-4. Não há tela para o responsável remover um cuidador (as regras já permitem).
+1. A retenção de localização e do histórico de emergências não está definida.
+2. Dados criados no modelo antigo (com PIN e sem `membros`) ficam inacessíveis e devem ser apagados ou migrados.
+
+Resolvidos em 02/12/2026: as regras têm 36 testes no Firebase Emulator (job no CI), incluindo acesso cruzado entre contas, e o responsável pode remover o acesso de cuidadores e de celulares do idoso.
 
 ## Critério para produção
 
@@ -90,5 +90,4 @@ O SeniorLink pode ir para testes com usuários reais quando:
 
 - as regras de `database.rules.json` estiverem publicadas;
 - o provedor Anônimo estiver habilitado no Firebase Authentication;
-- o acesso cruzado entre contas tiver sido testado no emulador;
 - a retenção de localização estiver definida.

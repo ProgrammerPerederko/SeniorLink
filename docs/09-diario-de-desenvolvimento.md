@@ -86,3 +86,11 @@ Foram atualizados:
 - telas de onboarding em XML, layouts e dependências sem uso removidos;
 - `AlertaBackgroundService` movido para a pasta `services`;
 - testes unitários para códigos de acesso, navegação inicial, horário dos lembretes e textos de tempo.
+
+## 02/12/2026 — Gestão de acessos, ViewModels e testes das regras
+
+- painel do responsável mostra quem tem acesso ao idoso e permite remover cuidadores e celulares;
+- o celular do idoso removido mostra um aviso, cancela os alarmes e volta ao login;
+- ViewModels para painel do responsável, área do cuidador, lembretes e emergência;
+- `FeatureScreens.kt`, `ManagementScreens.kt`, `ResponsavelScreens.kt` e `JogosScreen.kt` divididos em um arquivo por tela;
+- 36 testes das Security Rules no Firebase Emulator, rodando no CI.

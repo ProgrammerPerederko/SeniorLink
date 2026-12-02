@@ -17,6 +17,7 @@ O SeniorLink reúne em um só lugar localização, ficha de informações import
 - [Como executar](#como-executar)
 - [Como o acesso funciona](#como-o-acesso-funciona)
 - [Estrutura do projeto](#estrutura-do-projeto)
+- [Testes](#testes)
 - [Como contribuir](#como-contribuir)
 
 ## Funcionalidades
@@ -105,7 +106,7 @@ O SeniorLink reúne em um só lugar localização, ficha de informações import
 3. No celular do idoso, basta escolher **Sou idoso** e digitar o código. Não há senha para lembrar.
 4. Para um **cuidador**, o responsável gera um **Código para um cuidador**.
 
-Os códigos valem por 48 horas e só podem ser usados uma vez. Detalhes em [Modelo do Firebase](docs/13-modelo-firebase.md).
+Os códigos valem por 48 horas e só podem ser usados uma vez. No painel, o responsável vê quem tem acesso e pode remover cuidadores ou um celular perdido. Detalhes em [Modelo do Firebase](docs/13-modelo-firebase.md).
 
 ## Estrutura do projeto
 
@@ -120,8 +121,17 @@ app/src/main/java/com/seniorlink/app/
 ├── model/            # Preferências e perfil local
 ├── navigation/       # Regras de navegação (testadas em JVM)
 ├── util/             # Funções auxiliares
-└── ui/               # Telas (screens), componentes e tema
+└── ui/               # Telas (screens), ViewModels, componentes e tema
 ```
+
+## Testes
+
+```bash
+./gradlew test                                  # testes unitários do app
+cd firebase-tests && npm install && npm test    # Security Rules no emulador (Node 20+ e Java 21)
+```
+
+Os dois rodam automaticamente no GitHub Actions.
 
 ## Como contribuir
 

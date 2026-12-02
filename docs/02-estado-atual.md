@@ -91,7 +91,5 @@ Correções relevantes desta revisão:
 
 ## Pendências
 
-1. testes automatizados das Security Rules no emulador;
-2. política de retenção de localização;
-3. tela para remover cuidadores;
-4. separar as telas grandes (`FeatureScreens.kt`, `ManagementScreens.kt`) em arquivos menores com ViewModels.
+1. política de retenção de localização;
+2. levar ViewModels também para as telas de perfil, contatos e jogos.

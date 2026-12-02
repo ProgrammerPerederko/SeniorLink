@@ -27,6 +27,7 @@ Quem pode ver e alterar os dados de um idoso é definido em um único lugar:
 ```text
 usuarios/{idosoId}/membros/{uid}
 ├── papel     # idoso | responsavel | cuidador
+├── nome      # nome ou e-mail da conta, só para exibição
 ├── codigo    # código usado para entrar (quando houver)
 └── desde
 ```
@@ -62,6 +63,7 @@ Os códigos têm 8 caracteres de `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (sem 0/O e 1/
 | Idoso se cadastra sozinho | o aparelho entra de forma anônima, cria o registro como membro `idoso` e mostra um código `responsavel` para passar adiante |
 | Cuidador | cria conta com e-mail e digita um código `cuidador` gerado pelo responsável |
 | Celular novo do idoso | o responsável gera um novo código `idoso` |
+| Remover acesso | o responsável toca em "Remover" na lista de acessos; o app da pessoa removida apaga o próprio vínculo ao perder a permissão, e o celular do idoso volta ao login |
 
 ## 3. Perfil do idoso
 
@@ -176,8 +178,18 @@ firebase use <id-do-projeto>
 firebase deploy --only database
 ```
 
-## 11. Pendências
+## 11. Testes das regras
 
-- política de retenção da localização e do histórico de emergências;
-- teste automatizado das regras no Firebase Emulator;
-- tela para o responsável remover um cuidador.
+Os testes ficam em [`firebase-tests/`](../firebase-tests) e rodam no CI a cada push:
+
+```bash
+cd firebase-tests
+npm install
+npm test   # sobe o emulador do Realtime Database e roda os testes
+```
+
+É preciso ter Node.js 20+ e Java 21 instalados.
+
+## 12. Pendências
+
+- política de retenção da localização e do histórico de emergências.
