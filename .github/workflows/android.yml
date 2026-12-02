@@ -41,6 +41,39 @@ jobs:
             "platforms;android-37.0" \
             "build-tools;37.0.0"
 
+      # O google-services.json real não é versionado. O CI usa o segredo
+      # GOOGLE_SERVICES_JSON se existir; senão, um arquivo fictício só para compilar.
+      - name: Preparar google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "seniorlink-ci",
+              "storage_bucket": "seniorlink-ci.appspot.com",
+              "firebase_url": "https://seniorlink-ci-default-rtdb.firebaseio.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": { "package_name": "com.seniorlink.app" }
+                },
+                "oauth_client": [],
+                "api_key": [{ "current_key": "ci-placeholder-key" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+          fi
+
       - name: Garantir permissao do Gradle Wrapper
         run: chmod +x ./gradlew
 

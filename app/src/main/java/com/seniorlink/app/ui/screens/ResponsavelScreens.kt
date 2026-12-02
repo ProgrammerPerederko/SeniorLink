@@ -1,9 +1,15 @@
 package com.seniorlink.app.ui.screens
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,19 +32,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import androidx.core.content.ContextCompat
 import com.seniorlink.app.R
-import com.seniorlink.app.data.FirestoreRepository
-import com.seniorlink.app.data.PerfilVinculadoFirestore
-import com.seniorlink.app.services.AlertaBackgroundService
+import com.seniorlink.app.data.CodigoAcesso
+import com.seniorlink.app.data.EstadoEmergencia
+import com.seniorlink.app.data.Papel
+import com.seniorlink.app.data.PerfilIdosoVinculado
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.mensagemDeErro
+import com.seniorlink.app.ui.components.CodigoAcessoDialog
+import com.seniorlink.app.util.descreverTempoDecorrido
+import kotlinx.coroutines.launch
+import com.seniorlink.app.services.iniciarMonitoramentoDeEmergencias
 
 private val AzulEscuro = Color(0xFF123B63)
 private val AzulPrincipal = Color(0xFF06466B)
@@ -52,29 +65,32 @@ private val AlertaTexto = Color(0xFFB25E09)
 
 @Composable
 fun PainelResponsavelScreen(
-    onVoltar: () -> Unit,
+    onSair: () -> Unit,
     onIrParaLocalizacao: (String) -> Unit,
     onIrParaAgenda: (String) -> Unit,
-    onIrParaFicha: () -> Unit,
     onIrParaContatos: (String) -> Unit,
-    onIrParaTreinamento: () -> Unit,
-    onAdicionarIdoso: () -> Unit
+    onIrParaTreinamento: () -> Unit
 ) {
     val context = LocalContext.current
-    val authEmail = FirebaseAuth.getInstance().currentUser?.email ?: ""
-    val firestoreRepo = remember { FirestoreRepository() }
+    val coroutineScope = rememberCoroutineScope()
+    val repositorio = remember { SeniorLinkRepository() }
+
+    // Sem permissão de notificação o alerta de emergência não aparece com o app fechado.
+    val permissaoNotificacao = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     // INICIA O SERVIÇO EM SEGUNDO PLANO PARA FUNCIONAR COM O APP FECHADO
     LaunchedEffect(Unit) {
-        val serviceIntent = Intent(context, AlertaBackgroundService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(serviceIntent)
-        } else {
-            context.startService(serviceIntent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissaoNotificacao.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        iniciarMonitoramentoDeEmergencias(context)
     }
 
-    val listaVinculados by firestoreRepo.observarIdososDoResponsavel(authEmail).collectAsState(initial = emptyList())
+    val listaVinculados by repositorio.observarIdososVinculados().collectAsState(initial = emptyList())
 
     var idosoSelecionadoId by rememberSaveable { mutableStateOf("") }
 
@@ -84,67 +100,68 @@ fun PainelResponsavelScreen(
         }
     }
 
-    val idosoAtual: PerfilVinculadoFirestore? = listaVinculados.find { it.id == idosoSelecionadoId }
+    val idosoAtual: PerfilIdosoVinculado? = listaVinculados.find { it.id == idosoSelecionadoId }
 
-    // MONITORAMENTO GLOBAL: Escuta em tempo real se há algum idoso em emergência
-    var idosoEmEmergenciaId by remember { mutableStateOf<String?>(null) }
+    // MONITORAMENTO: escuta emergencias/{idosoId} de cada idoso vinculado
+    val emergencias = remember { mutableStateMapOf<String, EstadoEmergencia>() }
 
-    DisposableEffect(listaVinculados) {
-        if (listaVinculados.isEmpty()) {
-            return@DisposableEffect onDispose {}
-        }
-
-        val activeListeners = mutableListOf<Pair<com.google.firebase.database.DatabaseReference, ValueEventListener>>()
-
-        listaVinculados.forEach { idoso ->
-            val id = idoso.id
-            val refEmergencias = FirebaseDatabase.getInstance().getReference("emergencias").child(id)
-            val refUsuarioAtivo = FirebaseDatabase.getInstance().getReference("usuarios").child(id).child("emergencia_ativa")
-
-            val checkAtivo = { snapshot: DataSnapshot ->
-                snapshot.child("ativo").getValue(Boolean::class.java) == true
-            }
-
-            val listenerRaiz = object : ValueEventListener {
+    DisposableEffect(listaVinculados.map { it.id }) {
+        val listeners = listaVinculados.map { idoso ->
+            val ref = FirebaseDatabase.getInstance().getReference("emergencias").child(idoso.id)
+            val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
-                    if (checkAtivo(snapshot)) {
-                        idosoEmEmergenciaId = id
-                    } else if (idosoEmEmergenciaId == id) {
-                        idosoEmEmergenciaId = null
-                    }
+                    emergencias[idoso.id] = SeniorLinkRepository.lerEmergencia(snapshot)
                 }
-                override fun onCancelled(error: DatabaseError) {}
-            }
-
-            val listenerUsuario = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    if (checkAtivo(snapshot)) {
-                        idosoEmEmergenciaId = id
-                    } else if (idosoEmEmergenciaId == id) {
-                        idosoEmEmergenciaId = null
-                    }
+                override fun onCancelled(error: DatabaseError) {
+                    emergencias.remove(idoso.id)
                 }
-                override fun onCancelled(error: DatabaseError) {}
             }
-
-            refEmergencias.addValueEventListener(listenerRaiz)
-            refUsuarioAtivo.addValueEventListener(listenerUsuario)
-
-            activeListeners.add(refEmergencias to listenerRaiz)
-            activeListeners.add(refUsuarioAtivo to listenerUsuario)
+            ref.addValueEventListener(listener)
+            ref to listener
         }
 
         onDispose {
-            activeListeners.forEach { (ref, listener) ->
-                ref.removeEventListener(listener)
-            }
+            listeners.forEach { (ref, listener) -> ref.removeEventListener(listener) }
         }
     }
 
-    val emergenciaAtiva = idosoEmEmergenciaId != null
+    val idosoEmEmergencia = listaVinculados.firstOrNull { emergencias[it.id]?.ativo == true }
+
+    // Código de acesso recém-gerado, mostrado em diálogo.
+    var codigoGerado by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var gerandoCodigo by remember { mutableStateOf(false) }
+
+    fun gerarCodigo(idoso: PerfilIdosoVinculado, papel: String) {
+        if (gerandoCodigo) return
+        gerandoCodigo = true
+        coroutineScope.launch {
+            runCatching { repositorio.gerarCodigo(idoso.id, papel) }
+                .onSuccess { codigo ->
+                    codigoGerado = papel to codigo
+                }
+                .onFailure { erro ->
+                    Toast.makeText(context, mensagemDeErro(erro), Toast.LENGTH_LONG).show()
+                }
+            gerandoCodigo = false
+        }
+    }
+
+    codigoGerado?.let { (papel, codigo) ->
+        val nome = idosoAtual?.nome ?: "o idoso"
+        CodigoAcessoDialog(
+            titulo = if (papel == Papel.IDOSO) "Código para o celular de $nome" else "Código para o cuidador",
+            instrucao = if (papel == Papel.IDOSO) {
+                "No celular de $nome, abra o SeniorLink, toque em \"Sou idoso\" e digite este código."
+            } else {
+                "O cuidador cria uma conta no SeniorLink como \"Cuidador\" e digita este código para acompanhar $nome."
+            },
+            codigo = codigo,
+            onFechar = { codigoGerado = null }
+        )
+    }
 
     var telaAtual by rememberSaveable { mutableStateOf("painel") }
-    var idosoEmEdicao by remember { mutableStateOf<PerfilVinculadoFirestore?>(null) }
+    var idosoEmEdicao by remember { mutableStateOf<PerfilIdosoVinculado?>(null) }
 
     LaunchedEffect(listaVinculados) {
         val pendente = listaVinculados.firstOrNull { !it.cadastroCompleto }
@@ -157,13 +174,16 @@ fun PainelResponsavelScreen(
     when (telaAtual) {
         "novo_idoso" -> {
             TelaCadastroBasicoIdoso(
-                authEmail = authEmail,
-                firestoreRepo = firestoreRepo,
+                repositorio = repositorio,
                 onVoltar = { telaAtual = "painel" },
                 onIdosoCriado = { recemCriado ->
                     idosoSelecionadoId = recemCriado.id
                     idosoEmEdicao = recemCriado
                     telaAtual = "ficha_detalhada"
+                },
+                onIdosoVinculado = { vinculado ->
+                    idosoSelecionadoId = vinculado.id
+                    telaAtual = "painel"
                 }
             )
         }
@@ -173,7 +193,7 @@ fun PainelResponsavelScreen(
             if (alvo != null) {
                 TelaFichaAprofundadaIdoso(
                     idoso = alvo,
-                    firestoreRepo = firestoreRepo,
+                    repositorio = repositorio,
                     onVoltar = {
                         idosoEmEdicao = null
                         telaAtual = "painel"
@@ -209,7 +229,7 @@ fun PainelResponsavelScreen(
                             contentDescription = "Voltar",
                             modifier = Modifier
                                 .size(48.dp)
-                                .clickable { onVoltar() },
+                                .clickable { onSair() },
                             contentScale = ContentScale.Fit
                         )
 
@@ -232,9 +252,9 @@ fun PainelResponsavelScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    // BANNER VERMELHO URGENTE: Abre o Google Maps externo diretamente com a localização do idoso
-                    val idosoEmEmergencia = listaVinculados.find { it.id == idosoEmEmergenciaId }
-                    if (emergenciaAtiva && idosoEmEmergencia != null) {
+                    // BANNER VERMELHO URGENTE: abre o mapa com a posição do alerta
+                    if (idosoEmEmergencia != null) {
+                        val alerta = emergencias[idosoEmEmergencia.id] ?: EstadoEmergencia()
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -252,7 +272,8 @@ fun PainelResponsavelScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "${idosoEmEmergencia.nome} acionou o botão de emergência!",
+                                    text = "${idosoEmEmergencia.nome} acionou o botão de emergência " +
+                                        descreverTempoDecorrido(alerta.timestamp) + ".",
                                     fontSize = 14.sp,
                                     color = Color.White
                                 )
@@ -260,38 +281,21 @@ fun PainelResponsavelScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     Button(
                                         onClick = {
-                                            val id = idosoEmEmergencia.id
-                                            FirebaseDatabase.getInstance().getReference("localizacoes").child(id)
-                                                .addListenerForSingleValueEvent(object : ValueEventListener {
-                                                    override fun onDataChange(snapshot: DataSnapshot) {
-                                                        val lat = snapshot.child("latitude").getValue(Double::class.java) ?: 0.0
-                                                        val lng = snapshot.child("longitude").getValue(Double::class.java) ?: 0.0
-
-                                                        if (lat != 0.0 && lng != 0.0) {
-                                                            val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(idosoEmEmergencia.nome)})")
-                                                            val mapIntent = Intent(Intent.ACTION_VIEW, uri)
-                                                            try {
-                                                                context.startActivity(mapIntent)
-                                                            } catch (e: Exception) {
-                                                                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$lat,$lng"))
-                                                                context.startActivity(webIntent)
-                                                            }
-                                                        } else {
-                                                            Toast.makeText(context, "Aguardando sinal de GPS do idoso...", Toast.LENGTH_SHORT).show()
-                                                            onIrParaLocalizacao(id)
-                                                        }
-                                                    }
-                                                    override fun onCancelled(error: DatabaseError) {
-                                                        onIrParaLocalizacao(id)
-                                                    }
-                                                })
+                                            val lat = alerta.latitude
+                                            val lng = alerta.longitude
+                                            if (lat != null && lng != null) {
+                                                abrirNoMapa(context, lat, lng, idosoEmEmergencia.nome)
+                                            } else {
+                                                Toast.makeText(context, "Aguardando o GPS do idoso. Mostrando a última posição conhecida.", Toast.LENGTH_SHORT).show()
+                                                onIrParaLocalizacao(idosoEmEmergencia.id)
+                                            }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color.White),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
-                                            text = "ABRIR NO MAPS",
+                                            text = "ABRIR NO MAPA",
                                             color = Color(0xFFD63636),
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp
@@ -300,18 +304,15 @@ fun PainelResponsavelScreen(
 
                                     Button(
                                         onClick = {
-                                            val id = idosoEmEmergencia.id
-                                            FirebaseDatabase.getInstance().getReference("emergencias").child(id).child("ativo").setValue(false)
-                                            FirebaseDatabase.getInstance().getReference("usuarios").child(id).child("emergencia_ativa").child("ativo").setValue(false)
-                                            idosoEmEmergenciaId = null
-                                            Toast.makeText(context, "Alarme desativado com sucesso.", Toast.LENGTH_SHORT).show()
+                                            repositorio.encerrarEmergencia(idosoEmEmergencia.id)
+                                            Toast.makeText(context, "Alerta encerrado.", Toast.LENGTH_SHORT).show()
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = AzulEscuro),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
-                                            text = "PARAR ALARME",
+                                            text = "ENCERRAR ALERTA",
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp
@@ -464,7 +465,7 @@ fun PainelResponsavelScreen(
                                     )
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(
-                                        text = if (idosoAtual != null) "Acesso do idoso configurado | Idade: ${idosoAtual.idade.ifBlank { "Não informada" }}" else "Cadastre um idoso para começar",
+                                        text = if (idosoAtual != null) "Idade: ${idosoAtual.idade.ifBlank { "não informada" }}" else "Cadastre um idoso para começar",
                                         fontSize = 12.sp,
                                         color = VerdeMarca,
                                         fontWeight = FontWeight.SemiBold
@@ -514,14 +515,14 @@ fun PainelResponsavelScreen(
                             subtitulo = "Ver mapa de ${idosoAtual?.nome ?: "idoso"}",
                             iconeRes = R.drawable.ic_localizacao,
                             modifier = Modifier.weight(1f),
-                            onClick = { onIrParaLocalizacao(idosoAtual?.id ?: "") }
+                            onClick = { idosoAtual?.let { onIrParaLocalizacao(it.id) } ?: run { telaAtual = "novo_idoso" } }
                         )
                         CardAcaoRapida(
                             titulo = "Agenda e Lembretes",
                             subtitulo = "Gerenciar rotina e avisos",
                             iconeRes = R.drawable.ic_lembretes,
                             modifier = Modifier.weight(1f),
-                            onClick = { onIrParaAgenda(idosoAtual?.id ?: "") }
+                            onClick = { idosoAtual?.let { onIrParaAgenda(it.id) } ?: run { telaAtual = "novo_idoso" } }
                         )
                     }
 
@@ -541,7 +542,7 @@ fun PainelResponsavelScreen(
                                     idosoEmEdicao = idosoAtual
                                     telaAtual = "ficha_detalhada"
                                 } else {
-                                    onIrParaFicha()
+                                    telaAtual = "novo_idoso"
                                 }
                             }
                         )
@@ -550,8 +551,51 @@ fun PainelResponsavelScreen(
                             subtitulo = "Equipe de apoio e médicos",
                             iconeRes = R.drawable.ic_contatos,
                             modifier = Modifier.weight(1f),
-                            onClick = { onIrParaContatos(idosoAtual?.id ?: "") }
+                            onClick = { idosoAtual?.let { onIrParaContatos(it.id) } ?: run { telaAtual = "novo_idoso" } }
                         )
+                    }
+
+                    if (idosoAtual != null) {
+                        Spacer(modifier = Modifier.height(24.dp))
+
+                        Text(
+                            text = "Acessos de ${idosoAtual.nome}",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AzulPrincipal
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Gere um código para o celular do idoso ou para um cuidador. Cada código vale uma vez, por 48 horas.",
+                            fontSize = 12.sp,
+                            color = TextoSuave,
+                            lineHeight = 17.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { gerarCodigo(idosoAtual, Papel.IDOSO) },
+                                enabled = !gerandoCodigo,
+                                modifier = Modifier.weight(1f).height(54.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, AzulPrincipal)
+                            ) {
+                                Text("Código para o celular do idoso", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AzulPrincipal)
+                            }
+                            OutlinedButton(
+                                onClick = { gerarCodigo(idosoAtual, Papel.CUIDADOR) },
+                                enabled = !gerandoCodigo,
+                                modifier = Modifier.weight(1f).height(54.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, AzulPrincipal)
+                            ) {
+                                Text("Código para um cuidador", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AzulPrincipal)
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(28.dp))
@@ -610,15 +654,17 @@ fun AvatarIniciais(nome: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun TelaCadastroBasicoIdoso(
-    authEmail: String,
-    firestoreRepo: FirestoreRepository,
+    repositorio: SeniorLinkRepository,
     onVoltar: () -> Unit,
-    onIdosoCriado: (PerfilVinculadoFirestore) -> Unit
+    onIdosoCriado: (PerfilIdosoVinculado) -> Unit,
+    onIdosoVinculado: (PerfilIdosoVinculado) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var usarCodigo by rememberSaveable { mutableStateOf(false) }
     var nomeNovo by remember { mutableStateOf("") }
-    var pinNovo by remember { mutableStateOf("") }
-    var verificando by remember { mutableStateOf(false) }
+    var codigo by remember { mutableStateOf("") }
+    var processando by remember { mutableStateOf(false) }
 
     val campoColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = AzulEscuro,
@@ -649,24 +695,54 @@ private fun TelaCadastroBasicoIdoso(
                 contentDescription = "Voltar",
                 modifier = Modifier
                     .size(52.dp)
-                    .clickable { if (!verificando) onVoltar() },
+                    .clickable { if (!processando) onVoltar() },
                 contentScale = ContentScale.Fit
             )
 
             Text(
-                text = "Vincular Novo Idoso",
+                text = "Adicionar idoso",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = AzulPrincipal
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(false to "Cadastrar novo", true to "Tenho um código").forEach { (valor, rotulo) ->
+                    val selecionado = usarCodigo == valor
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .clickable(enabled = !processando) { usarCodigo = valor },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selecionado) VerdeMarca else Color.White,
+                        border = BorderStroke(1.dp, if (selecionado) VerdeMarca else BordaCard)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                rotulo,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selecionado) Color.White else AzulPrincipal
+                            )
+                        }
+                    }
+                }
+            }
+
             Text(
-                text = "Etapa 1 de 2 • Defina o nome e um PIN exclusivo de 4 números para o idoso entrar no aplicativo.",
+                text = if (usarCodigo) {
+                    "Use esta opção se o idoso já se cadastrou no próprio celular e te passou um código."
+                } else {
+                    "Etapa 1 de 2 • Informe o nome. Depois você preenche a ficha e gera o código para o celular do idoso."
+                },
                 fontSize = 15.sp,
                 color = TextoSuave,
                 lineHeight = 21.sp
             )
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -675,88 +751,71 @@ private fun TelaCadastroBasicoIdoso(
                 shadowElevation = 2.dp,
                 border = BorderStroke(1.dp, BordaCard)
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    OutlinedTextField(
-                        value = nomeNovo,
-                        onValueChange = { nomeNovo = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Nome completo do idoso") },
-                        placeholder = { Text("Ex: Maria Aparecida Silva") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = campoColors
-                    )
-
-                    OutlinedTextField(
-                        value = pinNovo,
-                        onValueChange = { if (it.length <= 4 && it.all { c -> c.isDigit() }) pinNovo = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("PIN exclusivo de acesso (4 números)") },
-                        placeholder = { Text("Ex: 4829") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = campoColors
-                    )
-
-                    Text(
-                        text = "Este idoso ficará vinculado à conta: $authEmail",
-                        fontSize = 12.sp,
-                        color = TextoSuave
-                    )
+                Column(modifier = Modifier.padding(20.dp)) {
+                    if (usarCodigo) {
+                        OutlinedTextField(
+                            value = codigo,
+                            onValueChange = { novo ->
+                                val limpo = CodigoAcesso.normalizar(novo)
+                                if (limpo.length <= CodigoAcesso.TAMANHO) codigo = limpo
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Código do idoso") },
+                            placeholder = { Text("Ex.: ABCD-2345") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Ascii,
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Done
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = campoColors
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = nomeNovo,
+                            onValueChange = { nomeNovo = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Nome completo do idoso") },
+                            placeholder = { Text("Ex: Maria Aparecida Silva") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = campoColors
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Button(
-                enabled = !verificando,
+                enabled = !processando,
                 onClick = {
-                    if (nomeNovo.isBlank()) {
-                        Toast.makeText(context, "Digite o nome completo do idoso.", Toast.LENGTH_SHORT).show()
-                    } else if (pinNovo.length < 4) {
-                        Toast.makeText(context, "O PIN precisa ter 4 números.", Toast.LENGTH_SHORT).show()
-                    } else if (authEmail.isBlank()) {
-                        Toast.makeText(context, "E-mail do responsável não autenticado.", Toast.LENGTH_SHORT).show()
+                    val erroValidacao = when {
+                        usarCodigo && !CodigoAcesso.valido(codigo) ->
+                            "O código tem ${CodigoAcesso.TAMANHO} letras e números."
+                        !usarCodigo && nomeNovo.isBlank() -> "Digite o nome completo do idoso."
+                        else -> null
+                    }
+                    if (erroValidacao != null) {
+                        Toast.makeText(context, erroValidacao, Toast.LENGTH_SHORT).show()
                     } else {
-                        verificando = true
-                        firestoreRepo.verificarPinExiste(pinNovo) { jaExiste ->
-                            if (jaExiste) {
-                                verificando = false
-                                Toast.makeText(context, "Este PIN já está em uso! Escolha outros 4 números.", Toast.LENGTH_LONG).show()
-                            } else {
-                                val ref = FirebaseDatabase.getInstance().getReference("usuarios").push()
-                                val novoId = ref.key ?: ""
-                                val dadosIdoso = mapOf(
-                                    "nome" to nomeNovo,
-                                    "pin" to pinNovo,
-                                    "emailResponsavel" to authEmail,
-                                    "tipo" to "idoso",
-                                    "cadastroCompleto" to false
-                                )
-
-                                ref.setValue(dadosIdoso)
-                                    .addOnSuccessListener {
-                                        verificando = false
-                                        val recemCriado = PerfilVinculadoFirestore(
-                                            id = novoId,
-                                            nome = nomeNovo,
-                                            email = authEmail,
-                                            tipo = "idoso",
-                                            cadastroCompleto = false
-                                        )
-                                        onIdosoCriado(recemCriado)
-                                    }
-                                    .addOnFailureListener { e ->
-                                        verificando = false
-                                        Toast.makeText(context, "Erro ao salvar: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                                    }
-                            }
+                    processando = true
+                    coroutineScope.launch {
+                        if (usarCodigo) {
+                            runCatching { repositorio.resgatarCodigo(codigo, Papel.RESPONSAVEL) }
+                                .onSuccess { idoso ->
+                                    Toast.makeText(context, "${idoso.nome} foi vinculado(a) à sua conta.", Toast.LENGTH_SHORT).show()
+                                    onIdosoVinculado(idoso)
+                                }
+                                .onFailure { erro -> Toast.makeText(context, mensagemDeErro(erro), Toast.LENGTH_LONG).show() }
+                        } else {
+                            runCatching { repositorio.criarIdoso(nomeNovo, Papel.RESPONSAVEL) }
+                                .onSuccess { idoso -> onIdosoCriado(idoso) }
+                                .onFailure { erro -> Toast.makeText(context, mensagemDeErro(erro), Toast.LENGTH_LONG).show() }
                         }
+                        processando = false
+                    }
                     }
                 },
                 modifier = Modifier
@@ -765,11 +824,11 @@ private fun TelaCadastroBasicoIdoso(
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = VerdeMarca)
             ) {
-                if (verificando) {
+                if (processando) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(26.dp))
                 } else {
                     Text(
-                        text = "Continuar para Ficha Clínica ›",
+                        text = if (usarCodigo) "Vincular idoso" else "Continuar para a ficha clínica ›",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -782,8 +841,8 @@ private fun TelaCadastroBasicoIdoso(
 
 @Composable
 private fun TelaFichaAprofundadaIdoso(
-    idoso: PerfilVinculadoFirestore,
-    firestoreRepo: FirestoreRepository,
+    idoso: PerfilIdosoVinculado,
+    repositorio: SeniorLinkRepository,
     onVoltar: () -> Unit,
     onConcluido: () -> Unit
 ) {
@@ -958,7 +1017,7 @@ private fun TelaFichaAprofundadaIdoso(
                         Toast.makeText(context, "Preencha todos os campos obrigatórios (*).", Toast.LENGTH_SHORT).show()
                     } else {
                         salvando = true
-                        firestoreRepo.atualizarFichaCompletaIdoso(
+                        repositorio.atualizarFichaCompletaIdoso(
                             idosoId = idoso.id,
                             idade = idade,
                             tipoSanguineo = tipoSanguineo,
@@ -1079,5 +1138,16 @@ private fun CardAcaoRapida(
             }
             Text(text = subtitulo, fontSize = 12.sp, color = TextoSuave, lineHeight = 16.sp, maxLines = 2)
         }
+    }
+}
+/** Abre a posição no app de mapas; se não houver um, usa o Google Maps na web. */
+private fun abrirNoMapa(context: Context, lat: Double, lng: Double, nome: String) {
+    val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(nome)})")
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (e: ActivityNotFoundException) {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$lat,$lng"))
+        )
     }
 }

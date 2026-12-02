@@ -1,0 +1,509 @@
+package com.seniorlink.app.data
+
+/**
+ * Repositório central do Firebase Realtime Database usado pelo SeniorLink.
+ *
+ * Modelo de acesso (ver `database.rules.json` e `docs/13-modelo-firebase.md`):
+ *
+ * - `usuarios/{idosoId}/membros/{uid}` diz quem pode ver e alterar os dados do idoso
+ *   e com qual papel (idoso, responsável ou cuidador);
+ * - `vinculos/{uid}/{idosoId}` é o índice que cada conta usa para listar seus idosos;
+ * - `codigos_acesso/{codigo}` guarda códigos de uso único que permitem a outra conta
+ *   ou a outro aparelho entrar como membro de um idoso.
+ *
+ * O aparelho do idoso usa autenticação anônima do Firebase, então toda gravação
+ * acontece com um `auth.uid` real e passa pelas Security Rules.
+ */
+
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ServerValue
+import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+data class Jogador(
+    val uid: String = "",
+    val nome: String = "",
+    val avatar: String = "🌟",
+    val pontos: Int = 0
+)
+
+data class Lembrete(
+    val id: String = "",
+    val titulo: String = "",
+    val horario: String = "",
+    val categoria: String = "Remédio",
+    val concluido: Boolean = false,
+    /** Dia (yyyy-MM-dd) em que foi marcado como feito; os lembretes são diários. */
+    val concluidoEm: String = ""
+)
+
+data class Contato(
+    val id: String = "",
+    val nome: String = "",
+    val parentesco: String = "",
+    val telefone: String = ""
+)
+
+data class PerfilIdosoVinculado(
+    val id: String = "",
+    val nome: String = "",
+    val email: String = "",
+    val telefone: String = "",
+    val tipo: String = "",
+    // Informações aprofundadas do Idoso
+    val idade: String = "",
+    val tipoSanguineo: String = "",
+    val condicoesMedicas: String = "",
+    val alergias: String = "",
+    val medicamentos: String = "",
+    val endereco: String = "",
+    val cadastroCompleto: Boolean = false
+)
+
+data class EstadoEmergencia(
+    val ativo: Boolean = false,
+    val nomeIdoso: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val timestamp: Long = 0L
+)
+
+class CodigoInvalidoException(mensagem: String) : Exception(mensagem)
+
+class SeniorLinkRepository {
+    private val db = FirebaseDatabase.getInstance()
+    private val auth = FirebaseAuth.getInstance()
+
+    private fun usuarioAutenticado(): String? =
+        auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+
+    private fun exigirUsuario(): String =
+        usuarioAutenticado() ?: throw IllegalStateException("É necessário estar autenticado.")
+
+    private fun refIdoso(idosoId: String) = db.getReference("usuarios").child(idosoId)
+
+    // ============================================================
+    // SESSÃO DO APARELHO DO IDOSO
+    // ============================================================
+
+    /**
+     * Garante uma sessão Firebase no aparelho do idoso. Usa autenticação anônima,
+     * que precisa estar habilitada no console do Firebase.
+     */
+    suspend fun garantirSessaoDoAparelho(): String {
+        usuarioAutenticado()?.let { return it }
+        val resultado = auth.signInAnonymously().await()
+        return resultado.user?.uid ?: throw IllegalStateException("Não foi possível iniciar a sessão.")
+    }
+
+    // ============================================================
+    // CADASTRO E VÍNCULO DE IDOSOS
+    // ============================================================
+
+    /**
+     * Cria o registro de um idoso tendo a conta atual como primeiro membro.
+     * Usado pelo responsável ("Adicionar idoso") e pelo próprio idoso no cadastro.
+     */
+    suspend fun criarIdoso(nome: String, papelCriador: String): PerfilIdosoVinculado {
+        require(papelCriador == Papel.RESPONSAVEL || papelCriador == Papel.IDOSO)
+        val nomeLimpo = nome.trim()
+        require(nomeLimpo.isNotBlank()) { "Informe o nome do idoso." }
+
+        val uid = exigirUsuario()
+        val ref = db.getReference("usuarios").push()
+        val idosoId = ref.key ?: throw IllegalStateException("Falha ao gerar o identificador.")
+
+        val dados = mapOf(
+            "nome" to nomeLimpo,
+            "tipo" to "idoso",
+            "cadastroCompleto" to false,
+            "emailResponsavel" to if (papelCriador == Papel.RESPONSAVEL) auth.currentUser?.email.orEmpty() else "",
+            "criadoEm" to ServerValue.TIMESTAMP,
+            "membros" to mapOf(
+                uid to mapOf("papel" to papelCriador, "desde" to ServerValue.TIMESTAMP)
+            )
+        )
+
+        ref.setValue(dados).await()
+        db.getReference("vinculos").child(uid).child(idosoId).setValue(papelCriador).await()
+
+        return PerfilIdosoVinculado(id = idosoId, nome = nomeLimpo, tipo = "idoso")
+    }
+
+    /** Gera um código de uso único para outra pessoa ou aparelho entrar como [papel]. */
+    suspend fun gerarCodigo(idosoId: String, papel: String): String {
+        require(papel in Papel.todos)
+        val uid = exigirUsuario()
+
+        repeat(5) {
+            val codigo = CodigoAcesso.gerar()
+            val dados = mapOf(
+                "idosoId" to idosoId,
+                "papel" to papel,
+                "criadoPor" to uid,
+                "criadoEm" to ServerValue.TIMESTAMP
+            )
+            try {
+                db.getReference("codigos_acesso").child(codigo).setValue(dados).await()
+                return codigo
+            } catch (e: Exception) {
+                // Colisão de código (já existe) é negada pelas regras; tenta outro.
+                if (it == 4) throw e
+            }
+        }
+        throw IllegalStateException("Não foi possível gerar o código.")
+    }
+
+    /**
+     * Usa um código de acesso: torna a conta atual membro do idoso com o papel do
+     * código, cria o vínculo e apaga o código. Retorna o perfil do idoso.
+     */
+    suspend fun resgatarCodigo(codigoDigitado: String, papelEsperado: String): PerfilIdosoVinculado {
+        val codigo = CodigoAcesso.normalizar(codigoDigitado)
+        if (!CodigoAcesso.valido(codigo)) {
+            throw CodigoInvalidoException("O código precisa ter ${CodigoAcesso.TAMANHO} letras e números.")
+        }
+
+        val uid = exigirUsuario()
+        val refCodigo = db.getReference("codigos_acesso").child(codigo)
+        val snapshot = try {
+            refCodigo.get().await()
+        } catch (e: Exception) {
+            throw CodigoInvalidoException("Código não encontrado ou expirado.")
+        }
+
+        val idosoId = snapshot.child("idosoId").getValue(String::class.java)
+        val papel = snapshot.child("papel").getValue(String::class.java)
+        val criadoEm = snapshot.child("criadoEm").getValue(Long::class.java) ?: 0L
+
+        if (!snapshot.exists() || idosoId.isNullOrBlank()) {
+            throw CodigoInvalidoException("Código não encontrado ou expirado.")
+        }
+        if (papel != papelEsperado) {
+            throw CodigoInvalidoException("Este código não é para o perfil escolhido.")
+        }
+        if (System.currentTimeMillis() - criadoEm > CodigoAcesso.VALIDADE_MS) {
+            throw CodigoInvalidoException("Este código expirou. Peça um novo.")
+        }
+
+        refIdoso(idosoId).child("membros").child(uid).setValue(
+            mapOf("papel" to papel, "codigo" to codigo, "desde" to ServerValue.TIMESTAMP)
+        ).await()
+        db.getReference("vinculos").child(uid).child(idosoId).setValue(papel).await()
+
+        // O código é de uso único. Se a remoção falhar, ele ainda expira em 48 horas.
+        runCatching { refCodigo.removeValue().await() }
+
+        val perfil = refIdoso(idosoId).get().await()
+        return mapearIdoso(perfil)
+    }
+
+    /** Remove o vínculo da conta atual com o idoso. */
+    suspend fun desvincular(idosoId: String) {
+        val uid = exigirUsuario()
+        db.getReference("vinculos").child(uid).child(idosoId).removeValue().await()
+        refIdoso(idosoId).child("membros").child(uid).removeValue().await()
+    }
+
+    /** Lista em tempo real os idosos vinculados à conta atual. */
+    fun observarIdososVinculados(): Flow<List<PerfilIdosoVinculado>> = callbackFlow {
+        val uid = usuarioAutenticado()
+        if (uid == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+
+        val perfis = linkedMapOf<String, PerfilIdosoVinculado>()
+        val listenersPerfil = mutableMapOf<String, ValueEventListener>()
+
+        fun emitir() {
+            trySend(perfis.values.sortedBy { it.nome.lowercase() })
+        }
+
+        fun pararDeObservar(id: String) {
+            listenersPerfil.remove(id)?.let { refIdoso(id).removeEventListener(it) }
+            perfis.remove(id)
+        }
+
+        val refVinculos = db.getReference("vinculos").child(uid)
+        val listenerVinculos = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val ids = snapshot.children.mapNotNull { it.key }.toSet()
+
+                (listenersPerfil.keys - ids).forEach { pararDeObservar(it) }
+
+                (ids - listenersPerfil.keys).forEach { id ->
+                    val listener = object : ValueEventListener {
+                        override fun onDataChange(perfil: DataSnapshot) {
+                            if (perfil.exists()) perfis[id] = mapearIdoso(perfil) else perfis.remove(id)
+                            emitir()
+                        }
+
+                        override fun onCancelled(error: DatabaseError) {
+                            perfis.remove(id)
+                            emitir()
+                        }
+                    }
+                    listenersPerfil[id] = listener
+                    refIdoso(id).addValueEventListener(listener)
+                }
+
+                if (ids.isEmpty()) emitir()
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                close(error.toException())
+            }
+        }
+
+        refVinculos.addValueEventListener(listenerVinculos)
+        awaitClose {
+            refVinculos.removeEventListener(listenerVinculos)
+            listenersPerfil.keys.toList().forEach { pararDeObservar(it) }
+        }
+    }
+
+    /** Leitura única dos idosos vinculados, usada pelo serviço de monitoramento. */
+    suspend fun listarIdososVinculados(): List<PerfilIdosoVinculado> {
+        val uid = usuarioAutenticado() ?: return emptyList()
+        val ids = db.getReference("vinculos").child(uid).get().await().children.mapNotNull { it.key }
+        return ids.mapNotNull { id ->
+            runCatching { refIdoso(id).get().await() }.getOrNull()
+                ?.takeIf { it.exists() }
+                ?.let { mapearIdoso(it) }
+        }
+    }
+
+    fun atualizarFichaCompletaIdoso(
+        idosoId: String,
+        idade: String,
+        tipoSanguineo: String,
+        condicoesMedicas: String,
+        alergias: String,
+        medicamentos: String,
+        endereco: String,
+        telefone: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        if (idosoId.isBlank()) {
+            onError("Identificador do idoso não informado.")
+            return
+        }
+
+        if (usuarioAutenticado() == null) {
+            onError("É necessário estar autenticado para atualizar a ficha.")
+            return
+        }
+
+        val atualizacoes = mapOf(
+            "idade" to idade.trim(),
+            "tipoSanguineo" to tipoSanguineo.trim(),
+            "condicoesMedicas" to condicoesMedicas.trim(),
+            "alergias" to alergias.trim(),
+            "medicamentos" to medicamentos.trim(),
+            "endereco" to endereco.trim(),
+            "telefone" to telefone.trim(),
+            "cadastroCompleto" to true
+        )
+
+        refIdoso(idosoId)
+            .updateChildren(atualizacoes)
+            .addOnSuccessListener { onSuccess() }
+            .addOnFailureListener { onError(it.localizedMessage ?: "Erro desconhecido") }
+    }
+
+    private fun mapearIdoso(doc: DataSnapshot): PerfilIdosoVinculado {
+        return PerfilIdosoVinculado(
+            id = doc.key ?: "",
+            nome = doc.child("nome").getValue(String::class.java) ?: "",
+            email = doc.child("emailResponsavel").getValue(String::class.java) ?: "",
+            telefone = doc.child("telefone").getValue(String::class.java) ?: "",
+            tipo = "idoso",
+            idade = doc.child("idade").getValue(String::class.java) ?: "",
+            tipoSanguineo = doc.child("tipoSanguineo").getValue(String::class.java) ?: "",
+            condicoesMedicas = doc.child("condicoesMedicas").getValue(String::class.java) ?: "",
+            alergias = doc.child("alergias").getValue(String::class.java) ?: "",
+            medicamentos = doc.child("medicamentos").getValue(String::class.java) ?: "",
+            endereco = doc.child("endereco").getValue(String::class.java) ?: "",
+            cadastroCompleto = doc.child("cadastroCompleto").getValue(Boolean::class.java) ?: false
+        )
+    }
+
+    // ============================================================
+    // RANKING DOS JOGOS
+    // ============================================================
+
+    fun observarRanking(): Flow<List<Jogador>> = callbackFlow {
+        val ref = db.getReference("ranking_idosos")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val lista = snapshot.children.mapNotNull { doc ->
+                    doc.getValue(Jogador::class.java)?.copy(uid = doc.key ?: "")
+                }.sortedByDescending { it.pontos }.take(20)
+                trySend(lista)
+            }
+            override fun onCancelled(error: DatabaseError) { close(error.toException()) }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    suspend fun adicionarPontos(pontosGanhos: Int, nomeJogador: String) {
+        val uid = usuarioAutenticado() ?: return
+        if (pontosGanhos <= 0) return
+
+        try {
+            val ref = db.getReference("ranking_idosos").child(uid)
+            val snapshot = ref.get().await()
+            val atual = snapshot.getValue(Jogador::class.java)
+            val novosPontos = (atual?.pontos ?: 0) + pontosGanhos
+            val nome = nomeJogador.trim().ifBlank { "Jogador" }.take(40)
+            ref.setValue(mapOf("nome" to nome, "avatar" to "🌟", "pontos" to novosPontos)).await()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    // ============================================================
+    // LEMBRETES (SEMPRE POR IDOSO)
+    // ============================================================
+
+    fun observarLembretesPorIdoso(idosoId: String): Flow<List<Lembrete>> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val ref = refIdoso(idosoId).child("lembretes")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val hoje = diaAtual()
+                val lista = snapshot.children.mapNotNull { doc ->
+                    doc.getValue(Lembrete::class.java)?.let { bruto ->
+                        // "Concluído" vale só para o dia em que foi marcado.
+                        bruto.copy(id = doc.key ?: "", concluido = bruto.concluido && bruto.concluidoEm == hoje)
+                    }
+                }.sortedBy { it.horario }
+                trySend(lista)
+            }
+            override fun onCancelled(error: DatabaseError) {
+                // Não emite lista vazia: isso apagaria os alarmes já agendados.
+                close()
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    suspend fun salvarLembretePorIdoso(idosoId: String, titulo: String, horario: String, categoria: String) {
+        if (idosoId.isBlank() || titulo.isBlank()) return
+        val ref = refIdoso(idosoId).child("lembretes").push()
+        ref.setValue(
+            mapOf("titulo" to titulo.trim(), "horario" to horario, "categoria" to categoria, "concluido" to false)
+        ).await()
+    }
+
+    suspend fun alternarConcluidoLembretePorIdoso(idosoId: String, lembreteId: String, concluidoAtual: Boolean) {
+        if (idosoId.isBlank() || lembreteId.isBlank()) return
+        refIdoso(idosoId).child("lembretes").child(lembreteId).updateChildren(
+            mapOf("concluido" to !concluidoAtual, "concluidoEm" to diaAtual())
+        ).await()
+    }
+
+    suspend fun excluirLembretePorIdoso(idosoId: String, lembreteId: String) {
+        if (idosoId.isBlank() || lembreteId.isBlank()) return
+        refIdoso(idosoId).child("lembretes").child(lembreteId).removeValue().await()
+    }
+
+    // ============================================================
+    // EMERGÊNCIA EM TEMPO REAL (FONTE ÚNICA: emergencias/{idosoId})
+    // ============================================================
+
+    /** Aciona o alerta. Coordenadas ausentes ficam nulas — nunca 0,0. */
+    fun dispararEmergencia(
+        idosoId: String,
+        nomeIdoso: String,
+        latitude: Double?,
+        longitude: Double?,
+        onResultado: (Boolean) -> Unit = {}
+    ) {
+        if (idosoId.isBlank()) {
+            onResultado(false)
+            return
+        }
+
+        val alerta = hashMapOf<String, Any?>(
+            "ativo" to true,
+            "idosoId" to idosoId,
+            "nomeIdoso" to nomeIdoso,
+            "latitude" to latitude,
+            "longitude" to longitude,
+            "acionadoPor" to usuarioAutenticado(),
+            "timestamp" to ServerValue.TIMESTAMP
+        )
+
+        db.getReference("emergencias").child(idosoId)
+            .setValue(alerta)
+            .addOnSuccessListener { onResultado(true) }
+            .addOnFailureListener { onResultado(false) }
+    }
+
+    /** Atualiza só a posição de um alerta que já está ativo. */
+    fun atualizarLocalizacaoEmergencia(idosoId: String, latitude: Double, longitude: Double) {
+        if (idosoId.isBlank()) return
+        db.getReference("emergencias").child(idosoId).updateChildren(
+            mapOf("latitude" to latitude, "longitude" to longitude)
+        )
+    }
+
+    fun encerrarEmergencia(idosoId: String) {
+        if (idosoId.isBlank()) return
+        db.getReference("emergencias").child(idosoId).updateChildren(
+            mapOf(
+                "ativo" to false,
+                "encerradoPor" to usuarioAutenticado(),
+                "encerradoEm" to ServerValue.TIMESTAMP
+            )
+        )
+    }
+
+    fun observarEmergencia(idosoId: String): Flow<EstadoEmergencia> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(EstadoEmergencia())
+            close()
+            return@callbackFlow
+        }
+        val ref = db.getReference("emergencias").child(idosoId)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(lerEmergencia(snapshot))
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(EstadoEmergencia())
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    companion object {
+        fun diaAtual(): String =
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+        fun lerEmergencia(snapshot: DataSnapshot): EstadoEmergencia = EstadoEmergencia(
+            ativo = snapshot.child("ativo").getValue(Boolean::class.java) == true,
+            nomeIdoso = snapshot.child("nomeIdoso").getValue(String::class.java).orEmpty(),
+            latitude = snapshot.child("latitude").getValue(Double::class.java),
+            longitude = snapshot.child("longitude").getValue(Double::class.java),
+            timestamp = snapshot.child("timestamp").getValue(Long::class.java) ?: 0L
+        )
+    }
+}

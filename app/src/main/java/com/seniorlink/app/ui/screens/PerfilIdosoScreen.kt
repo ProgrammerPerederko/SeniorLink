@@ -26,6 +26,7 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.model.SeniorLinkPrefs
 
 private val AzulPrincipal = Color(0xFF06466B)
@@ -42,12 +43,7 @@ fun PerfilIdosoScreen(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
 
-    val idosoId = remember {
-        prefs.getString("id_idoso", null)
-            ?: prefs.getString("idoso_id", null)
-            ?: FirebaseAuth.getInstance().currentUser?.uid
-            ?: ""
-    }
+    val idosoId = remember { Sessao.idosoId(context) }
 
     var nome by remember { mutableStateOf("") }
     var idade by remember { mutableStateOf("") }

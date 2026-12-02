@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import com.seniorlink.app.data.FirestoreRepository
+import com.seniorlink.app.data.SeniorLinkRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -130,14 +130,16 @@ class AlarmeDisparoActivity : ComponentActivity() {
             cal.get(Calendar.HOUR_OF_DAY),
             cal.get(Calendar.MINUTE)
         )
-        val idSoneca = lembreteId.ifBlank { "soneca_${System.currentTimeMillis()}" }
+        // A soneca usa um id próprio para não mover o horário diário do lembrete.
+        val idSoneca = PREFIXO_SONECA + lembreteId.removePrefix(PREFIXO_SONECA)
         LembreteScheduler.agendarLembrete(
             context = this,
             id = idSoneca,
             titulo = titulo,
             horario = novoHorario,
             categoria = categoria,
-            idosoId = idosoId
+            idosoId = idosoId,
+            repetirDiariamente = false
         )
         Toast.makeText(this, "Adiado para às $novoHorario", Toast.LENGTH_SHORT).show()
         finishAndRemoveTask()
@@ -147,18 +149,17 @@ class AlarmeDisparoActivity : ComponentActivity() {
         autoCloseJob?.cancel()
         pararSomAlarme()
         if (lembreteId.isNotBlank()) {
-            val repo = FirestoreRepository()
+            val repo = SeniorLinkRepository()
             lifecycleScope.launch {
                 try {
-                    if (idosoId.isNotBlank()) {
-                    repo.alternarConcluidoLembretePorIdoso(
-                        idosoId = idosoId,
-                        lembreteId = lembreteId,
-                        concluidoAtual = false
-                    )
-                } else {
-                    repo.alternarConcluidoLembrete(lembreteId, false)
-                }
+                    val idReal = lembreteId.removePrefix(PREFIXO_SONECA)
+                    if (idosoId.isNotBlank() && idReal.isNotBlank()) {
+                        repo.alternarConcluidoLembretePorIdoso(
+                            idosoId = idosoId,
+                            lembreteId = idReal,
+                            concluidoAtual = false
+                        )
+                    }
                 } catch (_: Exception) {
                 } finally {
                     finishAndRemoveTask()
@@ -339,3 +340,5 @@ private fun TelaAlarmeBloqueado(
         }
     }
 }
+
+private const val PREFIXO_SONECA = "soneca_"

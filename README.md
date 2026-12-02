@@ -15,6 +15,7 @@ O SeniorLink reúne em um só lugar localização, ficha de informações import
 - [Tecnologias](#tecnologias)
 - [Documentação](#documentação)
 - [Como executar](#como-executar)
+- [Como o acesso funciona](#como-o-acesso-funciona)
 - [Estrutura do projeto](#estrutura-do-projeto)
 - [Como contribuir](#como-contribuir)
 
@@ -40,7 +41,7 @@ O SeniorLink reúne em um só lugar localização, ficha de informações import
 ## Tecnologias
 
 - **Kotlin** e **Jetpack Compose** para a interface.
-- **Firebase Authentication** para login.
+- **Firebase Authentication** para login (e-mail, Google e acesso anônimo do idoso).
 - **Firebase Realtime Database** como banco de dados operacional.
 - **Fused Location Provider** e **Google Maps Compose** para localização.
 
@@ -87,10 +88,24 @@ O SeniorLink reúne em um só lugar localização, ficha de informações import
    MAPS_API_KEY=SUA_CHAVE_AQUI
    ```
    Sem essa chave, o mapa não será carregado. O arquivo `secrets.properties` também não deve ser versionado.
-5. Abra o projeto no Android Studio e aguarde a sincronização do Gradle.
-6. Execute o app em um emulador ou dispositivo físico.
+5. No Firebase Console, habilite os provedores **E-mail/senha**, **Google** e **Anônimo** em *Authentication → Sign-in method*.
+6. Publique as regras do banco (arquivo `database.rules.json`):
+   ```bash
+   firebase deploy --only database
+   ```
+7. Abra o projeto no Android Studio e aguarde a sincronização do Gradle.
+8. Execute o app em um emulador ou dispositivo físico.
 
 > Os arquivos de configuração Firebase e as chaves locais são fornecidos por cada desenvolvedor no próprio ambiente. Não publique credenciais, tokens ou arquivos de configuração privados.
+
+## Como o acesso funciona
+
+1. O **responsável** cria uma conta e adiciona o idoso.
+2. No painel, ele toca em **Código para o celular do idoso** e recebe 8 letras e números.
+3. No celular do idoso, basta escolher **Sou idoso** e digitar o código. Não há senha para lembrar.
+4. Para um **cuidador**, o responsável gera um **Código para um cuidador**.
+
+Os códigos valem por 48 horas e só podem ser usados uma vez. Detalhes em [Modelo do Firebase](docs/13-modelo-firebase.md).
 
 ## Estrutura do projeto
 
@@ -98,10 +113,16 @@ O SeniorLink reúne em um só lugar localização, ficha de informações import
 app/src/main/java/com/seniorlink/app/
 ├── MainActivity.kt   # Ponto de entrada e fluxo principal
 ├── auth/             # Autenticação (AuthRepository, AuthViewModel)
-├── data/             # Acesso ao Firebase Realtime Database
+├── data/             # Repositório do Realtime Database, sessão e códigos de acesso
 ├── location/         # Localização do dispositivo
 ├── alarm/            # Lembretes, alarmes e alertas de emergência
 ├── services/         # Serviços em segundo plano
-├── model/            # Modelos de dados
+├── model/            # Preferências e perfil local
+├── navigation/       # Regras de navegação (testadas em JVM)
+├── util/             # Funções auxiliares
 └── ui/               # Telas (screens), componentes e tema
 ```
+
+## Como contribuir
+
+Leia o [guia de contribuição](CONTRIBUTING.md), o [guia de commits](docs/14-guia-commits.md) e a [organização das branches](docs/15-organizacao-branches.md) antes de abrir um pull request.

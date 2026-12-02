@@ -1,6 +1,6 @@
 # 12 — Auditoria de segurança
 
-> Revisão do código e da configuração versionada em 15/11/2026.
+> Revisão inicial em 15/11/2026. Atualizada em 02/12/2026 com o novo modelo de acesso.
 
 ## Resultado
 
@@ -55,42 +55,40 @@ Esta auditoria registra tanto correções já aplicadas quanto riscos que depend
 
 - SharedPreferences foi excluído do backup automático.
 
+## Correções de 02/12/2026
+
+### Autenticação do idoso
+
+- o PIN de 4 dígitos foi removido do app e do banco;
+- o aparelho do idoso usa autenticação anônima do Firebase, então toda gravação tem `auth.uid`;
+- o acesso de um novo aparelho ou pessoa usa um código de uso único de 8 caracteres, válido por 48 horas.
+
+### Autorização
+
+- as Security Rules estão versionadas em `database.rules.json`;
+- leitura e escrita dos dados de um idoso exigem que `auth.uid` esteja em `usuarios/{idosoId}/membros`;
+- o vínculo por e-mail (`emailResponsavel`) deixou de ser usado para autorização;
+- o serviço de emergência não lê mais o nó `usuarios` inteiro: usa `vinculos/{uid}`;
+- `idoso_teste` e o nó `diagnostico` foram removidos;
+- a tela principal deixou de aparecer por cima da tela bloqueada.
+
+### Emergência
+
+- há uma fonte única, `emergencias/{idosoId}`, sem gravações duplicadas e sem coordenadas 0,0;
+- o aviso com o app fechado usa notificação de tela cheia, compatível com o Android 10+.
+
 ## Riscos ainda existentes
 
-1. Security Rules do Realtime Database não estão versionadas.
-2. O vínculo Responsável → Idoso ainda utiliza compatibilidades do protótipo e precisa migrar para UID.
-3. O vínculo Cuidador → Idoso ainda precisa de autorização por UID.
-4. O perfil de acesso escolhido na UI ainda não é uma autorização de backend.
-5. O PIN remoto ainda é utilizado no login do Idoso.
-6. `idoso_teste` ainda existe para debug.
-7. Operações por `idosoId` dependem das regras do servidor.
-8. A chave do Maps do aplicativo é fornecida por ambiente e não é versionada.
-9. A retenção de localização e emergência ainda não está definida.
-10. O acesso cruzado entre contas ainda precisa de teste formal.
+1. As regras ainda não têm testes automatizados no Firebase Emulator.
+2. A retenção de localização e do histórico de emergências não está definida.
+3. Dados criados no modelo antigo (com PIN e sem `membros`) ficam inacessíveis e devem ser apagados ou migrados.
+4. Não há tela para o responsável remover um cuidador (as regras já permitem).
 
 ## Critério para produção
 
-O SeniorLink não deve ser considerado pronto enquanto:
+O SeniorLink pode ir para testes com usuários reais quando:
 
-- o ambiente de execução fornecer uma chave do Maps válida quando os mapas forem utilizados;
-- as Security Rules não limitarem leitura e escrita;
-- os vínculos não forem baseados em UID;
-- o PIN não tiver sido removido do modelo remoto;
-- o acesso cruzado não tiver sido testado;
-- a retenção de localização não estiver definida.
-
-## Próxima prioridade
-
-A próxima grande etapa de segurança é:
-
-```text
-auth.uid
-   ↓
-perfil autenticado
-   ↓
-vínculo Responsável/Cuidador
-   ↓
-idoso autorizado
-```
-
-Somente depois disso o fluxo remoto deve ser tratado como produção.
+- as regras de `database.rules.json` estiverem publicadas;
+- o provedor Anônimo estiver habilitado no Firebase Authentication;
+- o acesso cruzado entre contas tiver sido testado no emulador;
+- a retenção de localização estiver definida.

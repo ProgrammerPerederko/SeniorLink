@@ -1,39 +1,78 @@
 # 13 — Modelo do Firebase
 
-> Contrato atual do Firebase usado pelo código do SeniorLink. Atualizado em 15/11/2026.
+> Contrato atual do Firebase usado pelo código do SeniorLink. Atualizado em 02/12/2026.
 
 ## 1. Serviços utilizados
 
 ### Firebase Authentication
 
-Usado atualmente para contas de:
+| Perfil | Forma de login |
+|---|---|
+| Responsável | e-mail e senha ou Google |
+| Cuidador | e-mail e senha ou Google |
+| Idoso | **anônimo**, criado automaticamente no aparelho do idoso |
 
-- Responsável;
-- Cuidador;
-- login com Google;
-- recuperação de senha;
-- logout.
+O idoso não precisa de e-mail nem senha. O aparelho dele recebe uma sessão anônima do Firebase e passa a ter um `auth.uid` real. A sessão permanece até o idoso sair da conta.
 
-O fluxo do Idoso ainda utiliza PIN legado no Realtime Database.
+> O provedor **Anônimo** precisa estar habilitado em *Authentication → Sign-in method*.
 
 ### Firebase Realtime Database
 
-É o backend operacional do aplicativo.
+Backend operacional do aplicativo. As regras estão versionadas em [`database.rules.json`](../database.rules.json).
 
-O Cloud Firestore não participa mais da implementação atual.
+## 2. Modelo de acesso
 
-## 2. Perfil do idoso
+Quem pode ver e alterar os dados de um idoso é definido em um único lugar:
 
-Estrutura principal:
+```text
+usuarios/{idosoId}/membros/{uid}
+├── papel     # idoso | responsavel | cuidador
+├── codigo    # código usado para entrar (quando houver)
+└── desde
+```
+
+Cada conta mantém um índice dos idosos que acompanha:
+
+```text
+vinculos/{uid}/{idosoId} = "responsavel" | "cuidador" | "idoso"
+```
+
+### Como alguém se torna membro
+
+1. Um membro **idoso** ou **responsável** gera um código em `codigos_acesso/{codigo}`.
+2. A outra pessoa digita o código no app.
+3. O app grava `usuarios/{idosoId}/membros/{uid}` com o mesmo código. As regras só aceitam se o código existir, apontar para aquele idoso, tiver o mesmo papel e tiver menos de 48 horas.
+4. O app grava `vinculos/{uid}/{idosoId}` e apaga o código.
+
+```text
+codigos_acesso/{codigo}
+├── idosoId
+├── papel       # papel que quem usar o código vai receber
+├── criadoPor
+└── criadoEm
+```
+
+Os códigos têm 8 caracteres de `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (sem 0/O e 1/I/L), o que dá cerca de 8,5 × 10¹¹ combinações. Não é possível listar `codigos_acesso`, só ler um código específico.
+
+### Fluxos
+
+| Situação | O que acontece |
+|---|---|
+| Responsável adiciona um idoso | cria `usuarios/{idosoId}` com ele mesmo como membro `responsavel` e gera um código `idoso` para o celular do idoso |
+| Idoso se cadastra sozinho | o aparelho entra de forma anônima, cria o registro como membro `idoso` e mostra um código `responsavel` para passar adiante |
+| Cuidador | cria conta com e-mail e digita um código `cuidador` gerado pelo responsável |
+| Celular novo do idoso | o responsável gera um novo código `idoso` |
+
+## 3. Perfil do idoso
 
 ```text
 usuarios/
 └── {idosoId}/
     ├── nome
-    ├── pin                    # legado; pendente de remoção
-    ├── emailResponsavel
-    ├── tipo
+    ├── tipo               # sempre "idoso"
     ├── cadastroCompleto
+    ├── emailResponsavel   # informativo; não é usado para autorização
+    ├── criadoEm
     ├── idade
     ├── tipoSanguineo
     ├── condicoesMedicas
@@ -41,68 +80,62 @@ usuarios/
     ├── medicamentos
     ├── endereco
     ├── telefone
+    ├── membros/
     ├── lembretes/
-    ├── contatos/
-    └── emergencia_ativa/
+    └── contatos/
 ```
 
-O ID do registro do idoso é atualmente gerado pelo Realtime Database no fluxo legado.
+O PIN foi removido do modelo.
 
-## 3. Localização
-
-Estrutura:
+## 4. Localização
 
 ```text
-localizacoes/
-└── {identificador}/
-    ├── latitude
-    ├── longitude
-    ├── precisao
-    └── timestamp
+localizacoes/{idosoId}/
+├── latitude
+├── longitude
+├── precisao
+└── timestamp   # ServerValue.TIMESTAMP
 ```
 
-Em produção, `LocationRepository` usa `auth.uid`.
+Somente o aparelho do idoso publica a posição. Responsável e cuidador apenas leem.
 
-Durante debug, o fluxo legado por PIN pode usar o `id_idoso` salvo localmente. O fallback `idoso_teste` existe apenas para diagnóstico.
+## 5. Emergência
 
-A Home e a tela de localização usam o mesmo padrão de escrita.
-
-## 4. Emergência
-
-Estrutura principal:
+Fonte única:
 
 ```text
-emergencias/
-└── {idosoId}/
-    ├── ativo
-    ├── idosoId
-    ├── nomeIdoso
-    ├── latitude
-    ├── longitude
-    └── timestamp
+emergencias/{idosoId}/
+├── ativo
+├── idosoId
+├── nomeIdoso
+├── latitude      # ausente até o GPS responder (nunca 0,0)
+├── longitude
+├── acionadoPor
+├── timestamp
+├── encerradoPor
+└── encerradoEm
 ```
 
-Existe também o espelho:
+O antigo espelho `usuarios/{idosoId}/emergencia_ativa` e o campo `alertaAtivo` foram removidos.
 
-```text
-usuarios/{idosoId}/emergencia_ativa/
-```
+Enquanto o alerta está ativo, o aparelho do idoso atualiza `latitude` e `longitude` a cada leitura do GPS.
 
-O espelho permanece por compatibilidade com as telas e o serviço de emergência.
-
-## 5. Lembretes
+## 6. Lembretes
 
 ```text
 usuarios/{idosoId}/lembretes/{lembreteId}/
 ├── titulo
-├── horario
+├── horario       # HH:mm, repete todos os dias
 ├── categoria
-└── concluido
+├── concluido
+└── concluidoEm   # yyyy-MM-dd
 ```
 
-O agendamento local do Android recebe também o `idosoId` para que a tela de alarme consiga marcar o lembrete no registro correto.
+O lembrete é diário. O app só o considera concluído se `concluidoEm` for o dia atual, então ele volta a aparecer como pendente no dia seguinte.
 
-## 6. Contatos
+O aparelho do idoso agenda os alarmes sempre que a lista muda e os reagenda depois que o celular reinicia.
+
+## 7. Contatos
 
 ```text
 usuarios/{idosoId}/contatos/{contatoId}/
@@ -111,7 +144,7 @@ usuarios/{idosoId}/contatos/{contatoId}/
 └── telefone
 ```
 
-## 7. Ranking
+## 8. Ranking
 
 ```text
 ranking_idosos/{uid}/
@@ -120,59 +153,31 @@ ranking_idosos/{uid}/
 └── pontos
 ```
 
-O ranking usa o UID autenticado.
-
-## 8. Diagnóstico
-
-Somente em debug:
-
-```text
-diagnostico/localizacao/
-├── status
-└── timestamp
-```
+Qualquer usuário autenticado lê; cada um grava somente o próprio registro.
 
 ## 9. Arquivos responsáveis
 
 | Arquivo | Papel |
 |---|---|
-| `data/FirestoreRepository.kt` | acesso ao Realtime Database; nome histórico |
-| `location/LocationRepository.kt` | captura e gravação de localização |
-| `model/IdosoState.kt` | perfil e preferências |
-| `ui/screens/FeatureScreens.kt` | UI de perfil, localização, lembretes e emergência |
-| `ui/screens/ResponsavelScreens.kt` | painel e gestão do responsável |
-| `ui/screens/CuidadorScreens.kt` | painel do cuidador |
-| `auth/AuthRepository.kt` | identidade |
+| `data/SeniorLinkRepository.kt` | acesso ao Realtime Database, códigos e vínculos |
+| `data/CodigoAcesso.kt` | geração e validação dos códigos |
+| `data/Sessao.kt` | papel e idoso selecionado no aparelho |
+| `location/LocationRepository.kt` | captura e publicação da localização |
+| `services/AlertaBackgroundService.kt` | aviso de emergência com o app fechado |
+| `alarm/LembreteAlarmManager.kt` | agendamento diário dos lembretes |
+| `database.rules.json` | Security Rules |
 
-## 10. Segurança
+## 10. Publicar as regras
 
-O código cliente não é a camada final de autorização.
-
-As Security Rules devem validar:
-
-```text
-auth.uid
-   ↓
-perfil autenticado
-   ↓
-vínculo permitido
-   ↓
-idoso
-   ├── localização
-   ├── lembretes
-   ├── contatos
-   └── emergência
+```bash
+npm install -g firebase-tools
+firebase login
+firebase use <id-do-projeto>
+firebase deploy --only database
 ```
-
-Enquanto o vínculo por UID não estiver implementado, o e-mail e o `idosoId` continuam sendo compatibilidades do protótipo e não devem ser tratados como autorização definitiva.
 
 ## 11. Pendências
 
-- Security Rules versionadas;
-- vínculo Responsável → Idoso por UID;
-- vínculo Cuidador → Idoso por UID;
-- autenticação definitiva do Idoso;
-- remoção do PIN remoto;
-- remoção de `idoso_teste`;
-- política de retenção da localização;
-- teste de acesso cruzado.
+- política de retenção da localização e do histórico de emergências;
+- teste automatizado das regras no Firebase Emulator;
+- tela para o responsável remover um cuidador.
