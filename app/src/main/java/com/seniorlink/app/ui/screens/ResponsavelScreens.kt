@@ -126,7 +126,6 @@ fun PainelResponsavelScreen(
     }
 
     val idosoEmEmergencia = listaVinculados.firstOrNull { emergencias[it.id]?.ativo == true }
-    val emergenciaAtiva = idosoEmEmergencia != null
 
     // Código de acesso recém-gerado, mostrado em diálogo.
     var codigoGerado by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -254,7 +253,7 @@ fun PainelResponsavelScreen(
                     Spacer(modifier = Modifier.height(24.dp))
 
                     // BANNER VERMELHO URGENTE: abre o mapa com a posição do alerta
-                    if (emergenciaAtiva && idosoEmEmergencia != null) {
+                    if (idosoEmEmergencia != null) {
                         val alerta = emergencias[idosoEmEmergencia.id] ?: EstadoEmergencia()
                         Surface(
                             modifier = Modifier
