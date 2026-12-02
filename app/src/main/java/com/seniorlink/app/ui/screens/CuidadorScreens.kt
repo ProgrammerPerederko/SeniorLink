@@ -40,14 +40,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.seniorlink.app.R
 import com.seniorlink.app.data.CodigoAcesso
-import com.seniorlink.app.data.Papel
-import com.seniorlink.app.data.PerfilIdosoVinculado
-import com.seniorlink.app.data.SeniorLinkRepository
-import com.seniorlink.app.data.Sessao
-import com.seniorlink.app.data.mensagemDeErro
 import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.ui.viewmodel.CuidadorViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.seniorlink.app.services.iniciarMonitoramentoDeEmergencias
-import kotlinx.coroutines.launch
 
 // ============================================================
 // CORES DO SENIORLINK
@@ -82,35 +78,22 @@ fun CuidadorScreen(
 ) {
     val context = LocalContext.current
     val escala = SeniorLinkPrefs.escalaFonte
-    val coroutineScope = rememberCoroutineScope()
-    val repositorio = remember { SeniorLinkRepository() }
-
-    val vinculados by repositorio.observarIdososVinculados()
-        .collectAsState(initial = null as List<PerfilIdosoVinculado>?)
-
-    var idosoId by remember { mutableStateOf(Sessao.idosoId(context)) }
-
-    // Mantém um idoso selecionado e salvo na sessão para as telas de detalhe.
-    LaunchedEffect(vinculados) {
-        val lista = vinculados ?: return@LaunchedEffect
-        val escolhido = lista.find { it.id == idosoId } ?: lista.firstOrNull()
-        if (escolhido != null) {
-            idosoId = escolhido.id
-            Sessao.selecionarIdoso(context, escolhido.id, escolhido.nome)
-        } else {
-            idosoId = ""
-        }
-    }
-
-    val idosoAtual = vinculados?.find { it.id == idosoId }
+    val viewModel: CuidadorViewModel = viewModel()
+    val vinculados by viewModel.idosos.collectAsState()
+    val idosoAtual by viewModel.idosoAtual.collectAsState()
+    val vinculando by viewModel.vinculando.collectAsState()
+    val idosoId = idosoAtual?.id.orEmpty()
     val nomeRealIdoso = idosoAtual?.nome ?: if (vinculados == null) "Carregando..." else "Nenhum idoso vinculado"
+
+    LaunchedEffect(viewModel) {
+        viewModel.mensagens.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
 
     val permissaoNotificacao = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
 
     var codigo by remember { mutableStateOf("") }
-    var vinculando by remember { mutableStateOf(false) }
 
     // Pedidos de ajuda também chegam ao cuidador com o app fechado.
     LaunchedEffect(Unit) {
@@ -304,10 +287,7 @@ fun CuidadorScreen(
                             lista.forEach { idoso ->
                                 val selecionado = idoso.id == idosoId
                                 Surface(
-                                    modifier = Modifier.clickable {
-                                        idosoId = idoso.id
-                                        Sessao.selecionarIdoso(context, idoso.id, idoso.nome)
-                                    },
+                                    modifier = Modifier.clickable { viewModel.selecionar(idoso) },
                                     shape = RoundedCornerShape(50),
                                     color = if (selecionado) AzulPrincipal else Color.White,
                                     border = BorderStroke(1.dp, if (selecionado) AzulPrincipal else Borda)
@@ -372,20 +352,7 @@ fun CuidadorScreen(
                                         if (!CodigoAcesso.valido(codigo)) {
                                             Toast.makeText(context, "O código tem ${CodigoAcesso.TAMANHO} letras e números.", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            vinculando = true
-                                            coroutineScope.launch {
-                                                runCatching { repositorio.resgatarCodigo(codigo, Papel.CUIDADOR) }
-                                                    .onSuccess { idoso ->
-                                                        codigo = ""
-                                                        idosoId = idoso.id
-                                                        Sessao.selecionarIdoso(context, idoso.id, idoso.nome)
-                                                        Toast.makeText(context, "Agora você acompanha ${idoso.nome}.", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                    .onFailure { erro ->
-                                                        Toast.makeText(context, mensagemDeErro(erro), Toast.LENGTH_LONG).show()
-                                                    }
-                                                vinculando = false
-                                            }
+                                            viewModel.vincular(codigo) { codigo = "" }
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth().height(50.dp),

@@ -199,7 +199,8 @@ fun SeniorLinkApp() {
         // IDOSO
         // ------------------------------------------------------------
         "inicio" -> HomeScreen(
-            onNavigate = { destino -> telaAtual = Navegacao.normalizarDestino(destino) }
+            onNavigate = { destino -> telaAtual = Navegacao.normalizarDestino(destino) },
+            onAcessoRemovido = sair
         )
 
         "perfil" -> PerfilIdosoScreen(onVoltar = { telaAtual = "inicio" })

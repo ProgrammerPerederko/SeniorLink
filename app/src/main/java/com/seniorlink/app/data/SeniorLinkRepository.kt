@@ -66,6 +66,15 @@ data class PerfilIdosoVinculado(
     val cadastroCompleto: Boolean = false
 )
 
+/** Pessoa ou aparelho com acesso aos dados de um idoso. */
+data class Membro(
+    val uid: String = "",
+    val papel: String = "",
+    val nome: String = "",
+    val desde: Long = 0L,
+    val ehVoce: Boolean = false
+)
+
 data class EstadoEmergencia(
     val ativo: Boolean = false,
     val nomeIdoso: String = "",
@@ -87,6 +96,14 @@ class SeniorLinkRepository {
         usuarioAutenticado() ?: throw IllegalStateException("É necessário estar autenticado.")
 
     private fun refIdoso(idosoId: String) = db.getReference("usuarios").child(idosoId)
+
+    /** Nome exibido na lista de acessos: nome da conta, e-mail ou o tipo de acesso. */
+    private fun nomeParaMembro(papel: String): String {
+        val usuario = auth.currentUser
+        return usuario?.displayName?.takeIf { it.isNotBlank() }
+            ?: usuario?.email?.takeIf { it.isNotBlank() }
+            ?: if (papel == Papel.IDOSO) "Celular do idoso" else "Conta sem nome"
+    }
 
     // ============================================================
     // SESSÃO DO APARELHO DO IDOSO
@@ -126,7 +143,11 @@ class SeniorLinkRepository {
             "emailResponsavel" to if (papelCriador == Papel.RESPONSAVEL) auth.currentUser?.email.orEmpty() else "",
             "criadoEm" to ServerValue.TIMESTAMP,
             "membros" to mapOf(
-                uid to mapOf("papel" to papelCriador, "desde" to ServerValue.TIMESTAMP)
+                uid to mapOf(
+                    "papel" to papelCriador,
+                    "nome" to nomeParaMembro(papelCriador),
+                    "desde" to ServerValue.TIMESTAMP
+                )
             )
         )
 
@@ -193,7 +214,12 @@ class SeniorLinkRepository {
         }
 
         refIdoso(idosoId).child("membros").child(uid).setValue(
-            mapOf("papel" to papel, "codigo" to codigo, "desde" to ServerValue.TIMESTAMP)
+            mapOf(
+                "papel" to papel,
+                "codigo" to codigo,
+                "nome" to nomeParaMembro(papel),
+                "desde" to ServerValue.TIMESTAMP
+            )
         ).await()
         db.getReference("vinculos").child(uid).child(idosoId).setValue(papel).await()
 
@@ -209,6 +235,75 @@ class SeniorLinkRepository {
         val uid = exigirUsuario()
         db.getReference("vinculos").child(uid).child(idosoId).removeValue().await()
         refIdoso(idosoId).child("membros").child(uid).removeValue().await()
+    }
+
+    /** Lista em tempo real quem tem acesso ao idoso (responsáveis, cuidadores e aparelhos). */
+    fun observarMembros(idosoId: String): Flow<List<Membro>> = callbackFlow {
+        val uidAtual = usuarioAutenticado()
+        if (idosoId.isBlank() || uidAtual == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val ref = refIdoso(idosoId).child("membros")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val lista = snapshot.children.map { doc ->
+                    val uid = doc.key.orEmpty()
+                    val papel = doc.child("papel").getValue(String::class.java).orEmpty()
+                    Membro(
+                        uid = uid,
+                        papel = papel,
+                        nome = doc.child("nome").getValue(String::class.java).orEmpty(),
+                        desde = doc.child("desde").getValue(Long::class.java) ?: 0L,
+                        ehVoce = uid == uidAtual
+                    )
+                }.sortedWith(compareBy({ ordemPapel(it.papel) }, { it.desde }))
+                trySend(lista)
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                trySend(emptyList())
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    /**
+     * Remove o acesso de outra pessoa ou aparelho. Só o responsável pode fazer isso
+     * (regra em `database.rules.json`). O vínculo da pessoa removida é apagado pelo
+     * próprio app dela quando perde a permissão de leitura.
+     */
+    suspend fun removerMembro(idosoId: String, uid: String) {
+        if (idosoId.isBlank() || uid.isBlank()) return
+        if (uid == usuarioAutenticado()) {
+            desvincular(idosoId)
+        } else {
+            refIdoso(idosoId).child("membros").child(uid).removeValue().await()
+        }
+    }
+
+    /** Emite `false` quando este aparelho/conta perde o acesso ao idoso. */
+    fun observarAcesso(idosoId: String): Flow<Boolean> = callbackFlow {
+        val uid = usuarioAutenticado()
+        if (idosoId.isBlank() || uid == null) {
+            trySend(false)
+            close()
+            return@callbackFlow
+        }
+        val ref = refIdoso(idosoId).child("membros").child(uid)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(snapshot.exists())
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                trySend(false)
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
     }
 
     /** Lista em tempo real os idosos vinculados à conta atual. */
@@ -247,7 +342,10 @@ class SeniorLinkRepository {
                         }
 
                         override fun onCancelled(error: DatabaseError) {
+                            // Sem permissão: o acesso foi removido pelo responsável.
+                            // Apaga o vínculo órfão para o idoso sumir da lista.
                             perfis.remove(id)
+                            db.getReference("vinculos").child(uid).child(id).removeValue()
                             emitir()
                         }
                     }
@@ -495,6 +593,13 @@ class SeniorLinkRepository {
     }
 
     companion object {
+        fun ordemPapel(papel: String): Int = when (papel) {
+            Papel.RESPONSAVEL -> 0
+            Papel.CUIDADOR -> 1
+            Papel.IDOSO -> 2
+            else -> 3
+        }
+
         fun diaAtual(): String =
             java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 

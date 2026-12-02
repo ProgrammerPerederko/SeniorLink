@@ -82,3 +82,31 @@ jobs:
 
       - name: Executar testes unitarios
         run: ./gradlew test --stacktrace
+
+  regras-firebase:
+    name: Security Rules (Firebase Emulator)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firebase-tests
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Configurar JDK 21 (emulador)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Instalar dependências
+        run: npm install --no-audit --no-fund
+
+      - name: Testar regras no emulador
+        run: npm test

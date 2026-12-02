@@ -21,7 +21,8 @@
         "membros": {
           "$uid": {
             ".write": "auth != null && ((auth.uid === $uid && newData.exists() && newData.child('codigo').isString() && root.child('codigos_acesso').child(newData.child('codigo').val()).child('idosoId').val() === $idosoId && root.child('codigos_acesso').child(newData.child('codigo').val()).child('papel').val() === newData.child('papel').val() && root.child('codigos_acesso').child(newData.child('codigo').val()).child('criadoEm').val() > now - 172800000) || (!newData.exists() && (auth.uid === $uid || root.child('usuarios').child($idosoId).child('membros').child(auth.uid).child('papel').val() === 'responsavel')))",
-            ".validate": "newData.hasChildren(['papel']) && newData.child('papel').isString() && newData.child('papel').val().matches(/^(idoso|responsavel|cuidador)$/) && ($uid === auth.uid || data.exists())"
+            ".validate": "newData.hasChildren(['papel']) && newData.child('papel').isString() && newData.child('papel').val().matches(/^(idoso|responsavel|cuidador)$/) && ($uid === auth.uid || data.exists())",
+            "nome": { ".validate": "newData.isString() && newData.val().length <= 120" }
           }
         },
 
