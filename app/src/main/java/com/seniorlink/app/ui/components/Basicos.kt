@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -77,6 +79,10 @@ fun Secao(texto: String, acao: String? = null, onAcao: () -> Unit = {}) {
 fun Icone(@DrawableRes id: Int, modifier: Modifier = Modifier, tamanho: Dp = 24.dp, cor: Color = Cores.atual.titulo, descricao: String? = null) {
     Icon(painterResource(id), descricao, modifier.size(tamanho), tint = cor)
 }
+
+/** Pouco espaço para a letra escolhida: as telas trocam colunas lado a lado por uma só. */
+@Composable
+fun letraApertada(): Boolean = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 300f
 
 /**
  * Estrutura comum das telas: botão de voltar com texto, título, conteúdo rolável e

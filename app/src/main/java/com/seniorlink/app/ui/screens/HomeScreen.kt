@@ -174,16 +174,21 @@ internal fun InicioIdosoConteudo(
         CartaoDestaque(lembreteEmDestaque(lembretes, agora), deHoje.isNotEmpty(), agora, onFeito) { onNavigate("lembretes") }
         Spacer(Modifier.height(16.dp))
 
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Atalho("Lembretes", if (deHoje.isEmpty()) "Nenhum hoje" else "${deHoje.count { it.concluido }} de ${deHoje.size} feitos", R.drawable.il_calendar_clock, Modifier.weight(1f)) { onNavigate("lembretes") }
-            Atalho("Ligar", "Família e médicos", R.drawable.il_phone, Modifier.weight(1f)) { onNavigate("contatos") }
+        val atalhos = listOf(
+            AtalhoInicio("Lembretes", if (deHoje.isEmpty()) "Nenhum hoje" else "${deHoje.count { it.concluido }} de ${deHoje.size} feitos", R.drawable.il_calendar_clock, "lembretes"),
+            AtalhoInicio("Ligar", "Família e médicos", R.drawable.il_phone, "contatos"),
+            AtalhoInicio("Aprender", "Usar o celular", R.drawable.il_graduation_cap, "aprender"),
+            AtalhoInicio("Jogos", if (estrelas > 0) "$estrelas estrelas" else "Exercite a mente", R.drawable.il_gamepad_2, "jogos")
+        )
+        if (letraApertada()) {
+            atalhos.forEach { Linha(it.titulo, it.apoio, it.icone, onClick = { onNavigate(it.destino) }, fundoIcone = c.menta) }
+        } else {
+            atalhos.chunked(2).forEach { dupla ->
+                Row(Modifier.padding(bottom = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    dupla.forEach { Atalho(it.titulo, it.apoio, it.icone, Modifier.weight(1f)) { onNavigate(it.destino) } }
+                }
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Atalho("Aprender", "Usar o celular", R.drawable.il_graduation_cap, Modifier.weight(1f)) { onNavigate("aprender") }
-            Atalho("Jogos", if (estrelas > 0) "$estrelas estrelas" else "Exercite a mente", R.drawable.il_gamepad_2, Modifier.weight(1f)) { onNavigate("jogos") }
-        }
-        Spacer(Modifier.height(12.dp))
         if (localizacaoLigada) {
             Linha("Onde estou", "Ver no mapa", R.drawable.il_map_pin, onClick = { onNavigate("localizacao") }, fundoIcone = c.menta)
         } else {
@@ -194,6 +199,8 @@ internal fun InicioIdosoConteudo(
         }
     }
 }
+
+private class AtalhoInicio(val titulo: String, val apoio: String, @DrawableRes val icone: Int, val destino: String)
 
 @Composable
 private fun CartaoDestaque(lembrete: Lembrete?, temHoje: Boolean, agora: Long, onFeito: (Lembrete) -> Unit, onAbrir: () -> Unit) {

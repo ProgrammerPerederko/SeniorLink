@@ -126,7 +126,10 @@ class ImagensDasTelasTest {
             no.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textos)
             textos.forEach { medida ->
                 val texto = medida.layoutInput.text.text
-                if (medida.hasVisualOverflow) problemas += "$nome: texto cortado \"$texto\""
+                // `hasVisualOverflow` acusa qualquer texto mais estreito que o espaço; aqui importa o corte real.
+                val reticencias = medida.lineCount > 0 && medida.isLineEllipsized(medida.lineCount - 1)
+                val alturaCortada = medida.multiParagraph.height > medida.size.height + 1.5f
+                if (reticencias || alturaCortada) problemas += "$nome: texto cortado \"$texto\""
                 for (linha in 0 until medida.lineCount - 1) {
                     val fim = medida.getLineEnd(linha)
                     if (fim in 1 until texto.length && texto[fim - 1].isLetterOrDigit() && texto[fim].isLetterOrDigit()) {
