@@ -50,7 +50,7 @@ internal val licoes = listOf(
     ))
 )
 
-internal val problemas = listOf(
+internal val solucoes = listOf(
     Licao("O celular está sem som", R.drawable.il_volume_2, listOf(
         Passo("Use os botões do lado", "Aperte algumas vezes o botão de cima, na lateral do celular.", R.drawable.il_volume_2),
         Passo("Confira os volumes", "Toque no botão abaixo e arraste as barras para a direita. A de alarme é a dos lembretes.", R.drawable.il_settings, Settings.ACTION_SOUND_SETTINGS),
@@ -115,7 +115,7 @@ internal fun AprenderConteudo(onVoltar: () -> Unit, onLicao: (Licao) -> Unit, on
             fundo = c.ambarSuave, cor = c.ambar, fundoIcone = c.superficie
         )
         Spacer(Modifier.height(8.dp))
-        listOf("Usar o celular" to licoes, "Resolver um problema" to problemas, "Evitar golpes" to golpes).forEach { (secao, lista) ->
+        listOf("Usar o celular" to licoes, "Resolver um problema" to solucoes, "Evitar golpes" to golpes).forEach { (secao, lista) ->
             Secao(secao)
             lista.forEach { Linha(it.titulo, "${it.passos.size} passos", it.icone, onClick = { onLicao(it) }) }
             Spacer(Modifier.height(8.dp))

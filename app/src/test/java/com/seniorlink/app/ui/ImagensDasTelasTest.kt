@@ -196,10 +196,10 @@ class ImagensDasTelasTest {
         salvar("2-29-queda") { QuedaConteudo(38, {}, {}) }
         salvar("2-30-falar") { FalarConteudo("o que eu tenho hoje", resumoDoDia(lembretes, agora), {}, {}, {}, ajuda) }
         salvar("2-31-aprender") { AprenderConteudo({}, {}, {}, ajuda) }
-        salvar("2-32-problema") { LicaoConteudo(problemas[0], 1, {}, {}, {}) }
+        salvar("2-32-problema") { LicaoConteudo(solucoes[0], 1, {}, {}, {}) }
         salvar("2-33-golpe-pergunta") { GolpesConteudo(contatos[0], {}, {}, listOf(false)) }
         salvar("2-34-golpe-resultado") { GolpesConteudo(contatos[0], {}, {}, List(5) { it == 0 }) }
-        (golpes + problemas + licoes).forEachIndexed { i, licao -> if (i % 4 == 0) salvar("2-35-licao-$i") { LicaoConteudo(licao, 0, {}, {}, {}) } }
+        (golpes + solucoes + licoes).forEachIndexed { i, licao -> if (i % 4 == 0) salvar("2-35-licao-$i") { LicaoConteudo(licao, 0, {}, {}, {}) } }
         salvar("2-24-ajustes") { ConfiguracoesScreen({}, {}, {}, {}, {}) }
     }
 
