@@ -84,6 +84,13 @@ fun Icone(@DrawableRes id: Int, modifier: Modifier = Modifier, tamanho: Dp = 24.
 @Composable
 fun letraApertada(): Boolean = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 300f
 
+/** Para rótulos em espaço fixo (abas e dias): crescem só até [limite] para não serem cortados. */
+@Composable
+fun tamanhoLimitado(base: Float, limite: Float = 1.1f): TextUnit {
+    val escala = LocalDensity.current.fontScale
+    return (base * minOf(escala, limite) / escala).sp
+}
+
 /**
  * Estrutura comum das telas: botão de voltar com texto, título, conteúdo rolável e
  * rodapé fixo (barra de ajuda do idoso ou abas do responsável e do cuidador).

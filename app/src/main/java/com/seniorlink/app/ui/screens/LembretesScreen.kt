@@ -192,8 +192,8 @@ private fun FaixaDaSemana(agora: Long, escolhido: Int, onEscolher: (Int) -> Unit
                     .selectable(selected = ativo, role = Role.Tab, onClick = { onEscolher(i) }).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
             ) {
-                Texto(if (i == 0) "Hoje" else nomes[dia.get(Calendar.DAY_OF_WEEK) - 1], tamanho = 15.sp, cor = if (ativo) c.sobreSelecao else c.textoSuave, maxLinhas = 1)
-                Texto(dia.get(Calendar.DAY_OF_MONTH).toString(), tamanho = 20.sp, cor = if (ativo) c.sobreSelecao else c.titulo, negrito = true, maxLinhas = 1)
+                Texto(if (i == 0) "Hoje" else nomes[dia.get(Calendar.DAY_OF_WEEK) - 1], tamanho = tamanhoLimitado(14f), cor = if (ativo) c.sobreSelecao else c.textoSuave, maxLinhas = 1)
+                Texto(dia.get(Calendar.DAY_OF_MONTH).toString(), tamanho = tamanhoLimitado(20f), cor = if (ativo) c.sobreSelecao else c.titulo, negrito = true, maxLinhas = 1)
             }
         }
     }

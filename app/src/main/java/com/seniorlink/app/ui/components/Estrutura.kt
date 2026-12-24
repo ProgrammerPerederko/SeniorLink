@@ -67,7 +67,7 @@ fun BarraAbas(abas: List<Aba>, atual: Int, onAba: (Int) -> Unit) {
                         Icone(aba.icone, tamanho = 26.dp, cor = if (ativa) (if (c.altoContraste) c.sobreSelecao else c.titulo) else c.textoSuave)
                     }
                     Texto(
-                        aba.rotulo, tamanho = 15.sp, cor = if (ativa) c.titulo else c.textoSuave,
+                        aba.rotulo, tamanho = tamanhoLimitado(15f), cor = if (ativa) c.titulo else c.textoSuave,
                         negrito = ativa, alinhar = TextAlign.Center, maxLinhas = 1
                     )
                 }

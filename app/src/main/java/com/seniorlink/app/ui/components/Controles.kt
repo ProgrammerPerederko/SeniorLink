@@ -156,11 +156,11 @@ fun Opcoes(opcoes: List<String>, escolhida: String, onEscolher: (String) -> Unit
         opcoes.forEach { opcao ->
             val ativa = opcao == escolhida
             Box(
-                Modifier.weight(1f, fill = true).heightIn(min = 50.dp).clip(CircleShape)
+                Modifier.heightIn(min = 50.dp).clip(CircleShape)
                     .background(if (ativa) c.selecao else c.superficie)
                     .then(if (ativa) Modifier else Modifier.border(1.5.dp, c.bordaCampo, CircleShape))
                     .selectable(selected = ativa, role = Role.RadioButton, onClick = { onEscolher(opcao) })
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) { Texto(opcao, tamanho = 17.sp, cor = if (ativa) c.sobreSelecao else c.titulo, negrito = true, maxLinhas = 1) }
         }
