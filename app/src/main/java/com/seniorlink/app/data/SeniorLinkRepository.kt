@@ -228,7 +228,11 @@ class SeniorLinkRepository {
         val snapshot = try {
             refCodigo.get().await()
         } catch (e: Exception) {
-            throw CodigoInvalidoException("Código não encontrado ou expirado.")
+            val semPermissao = e.message?.contains("Permission denied", ignoreCase = true) == true
+            throw CodigoInvalidoException(
+                if (semPermissao) "O servidor recusou a consulta. Confira se as regras do Firebase estão publicadas."
+                else "Não foi possível consultar o código. Confira a internet e tente de novo."
+            )
         }
 
         val idosoId = snapshot.child("idosoId").getValue(String::class.java)

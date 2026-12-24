@@ -34,7 +34,7 @@ private val jogos = listOf(
     Jogo("ditados", "Ditados populares", "Complete a frase", R.drawable.il_quote),
     Jogo("intruso", "Achar o intruso", "Qual não combina?", R.drawable.il_search_x),
     Jogo("palavras", "Palavras", "Leia a dica e monte", R.drawable.il_puzzle),
-    Jogo("contas", "Continhas", "Somas leves", R.drawable.il_calculator)
+    Jogo("contas", "Continhas", "Contas de cabeça", R.drawable.il_calculator)
 )
 
 @Composable
@@ -93,7 +93,14 @@ internal fun MenuDeJogos(ranking: List<JogadorRanking>, onVoltar: () -> Unit, on
             }
             Texto("Ver placar", cor = c.sobreDestaque, negrito = true)
         }
-        jogos.forEach { Linha(it.nome, it.apoio, it.icone, onClick = { onJogo(it.id) }, fundoIcone = c.menta) }
+        if (letraApertada()) {
+            jogos.forEach { Linha(it.nome, it.apoio, it.icone, onClick = { onJogo(it.id) }, fundoIcone = c.menta) }
+        } else jogos.chunked(2).forEach { dupla ->
+            Row(Modifier.padding(bottom = 12.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                dupla.forEach { Atalho(it.nome, it.apoio, it.icone, Modifier.weight(1f)) { onJogo(it.id) } }
+                if (dupla.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 

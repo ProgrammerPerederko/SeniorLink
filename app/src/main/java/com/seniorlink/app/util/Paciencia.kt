@@ -17,6 +17,12 @@ data class Coluna(val fechadas: List<CartaBaralho> = emptyList(), val abertas: L
     val vazia: Boolean get() = fechadas.isEmpty() && abertas.isEmpty()
 }
 
+sealed interface Dica {
+    data class Coluna(val coluna: Int, val indice: Int) : Dica
+    data object Descarte : Dica
+    data object Monte : Dica
+}
+
 /**
  * Paciência clássica com um toque só: quem joga escolhe a carta e o jogo acha o lugar.
  * Arrastar cartas pequenas é difícil para quem tem tremor ou baixa visão.
@@ -53,6 +59,28 @@ data class Paciencia(
         val sem = copy(colunas = colunas.mapIndexed { i, c -> if (i == coluna) c.retirar(indice) else c })
         if (grupo.size == 1) sem.guardar(grupo.first())?.let { return it }
         return if (reiParado) null else sem.encaixar(grupo, coluna)
+    }
+
+    /** Só faltam as cartas viradas para cima: dá para guardar todas em sequência. */
+    val podeTerminar: Boolean get() = !venceu && monte.isEmpty() && descarte.isEmpty() && colunas.all { it.fechadas.isEmpty() }
+
+    /** Próxima carta de alguma coluna que pode ser guardada no alto. */
+    fun guardarUma(): Paciencia? = colunas.indices.firstNotNullOfOrNull { i ->
+        colunas[i].abertas.lastIndex.takeIf { it >= 0 }?.let { jogarColuna(i, it) }?.takeIf { it.guardadas != guardadas }
+    }
+
+    /** Uma jogada que ajuda, ou null quando não há nenhuma à vista. */
+    fun dica(): Dica? {
+        colunas.forEachIndexed { i, coluna ->
+            if (coluna.abertas.isNotEmpty() && jogarColuna(i, coluna.abertas.lastIndex)?.let { it.guardadas != guardadas } == true) return Dica.Coluna(i, coluna.abertas.lastIndex)
+        }
+        colunas.forEachIndexed { i, coluna ->
+            if (coluna.fechadas.isNotEmpty() && jogarColuna(i, 0) != null) return Dica.Coluna(i, 0)
+        }
+        if (jogarDescarte() != null) return Dica.Descarte
+        // Vira-se uma carta por vez, então todas as do monte podem chegar à mesa.
+        if ((monte + descarte).any { copy(descarte = listOf(it)).jogarDescarte() != null }) return Dica.Monte
+        return null
     }
 
     private fun Coluna.retirar(indice: Int): Coluna {

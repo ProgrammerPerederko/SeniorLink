@@ -115,11 +115,7 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
             }
         )
 
-        tela == "ficha" && idoso != null -> FormularioFicha(
-            idoso, "Ficha de ${idoso.nome.substringBefore(" ")}",
-            if (idoso.cadastroCompleto) "Itens com * são obrigatórios." else "Etapa 2 de 2. Itens com * são obrigatórios.",
-            editarNome = false, onVoltar = { tela = "abas" }, onConcluido = { tela = "abas" }
-        )
+        tela == "ficha" && idoso != null -> FichaDoIdosoScreen(idoso) { tela = "abas" }
 
         tela == "esquecimentos" && idoso != null -> EsquecimentosScreen(idoso, viewModel.nomeDaConta) { tela = "abas" }
 

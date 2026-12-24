@@ -13,6 +13,7 @@ import com.google.android.gms.location.Priority
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.seniorlink.app.BuildConfig
+import com.seniorlink.app.data.Posicao
 import com.seniorlink.app.data.Sessao
 
 /**
@@ -29,6 +30,10 @@ class LocationRepository(
 
     companion object {
         private const val TAG = "SeniorLinkLocation"
+
+        /** Compartilhada: a tela inicial e o serviço publicam ao mesmo tempo, com precisões diferentes. */
+        @Volatile
+        private var publicada: Pair<String, Posicao>? = null
     }
 
     private val contexto = context.applicationContext
@@ -97,12 +102,18 @@ class LocationRepository(
         val ref = locationRef() ?: return
         if (!Sessao.compartilhaLocalizacao(contexto)) return
 
+        // A hora gravada é a do envio: publicar uma posição antiga diria que ela é de agora.
+        val nova = Posicao(location.latitude, location.longitude, location.accuracy.toDouble(), location.time)
+        if (!FiltroDePosicao.recente(nova, System.currentTimeMillis())) return
+        if (!FiltroDePosicao.aceitar(publicada?.takeIf { it.first == idosoId }?.second, nova)) return
+
         val dados = mapOf(
             "latitude" to location.latitude,
             "longitude" to location.longitude,
             "precisao" to location.accuracy.toDouble(),
             "timestamp" to ServerValue.TIMESTAMP
         )
+        publicada = idosoId to nova
 
         ref.setValue(dados)
             .addOnFailureListener { erro -> Log.e(TAG, "Erro ao salvar localização", erro) }

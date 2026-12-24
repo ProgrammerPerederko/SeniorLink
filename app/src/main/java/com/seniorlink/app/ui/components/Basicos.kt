@@ -11,7 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,8 +106,10 @@ fun Tela(
     conteudo: @Composable ColumnScope.() -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(Cores.atual.fundo).imePadding()) {
-        val rolagem = if (rolavel) Modifier.verticalScroll(rememberScrollState()) else Modifier
-        Column(Modifier.weight(1f).fillMaxWidth().then(rolagem).padding(horizontal = 20.dp)) {
+        var travada by remember { mutableStateOf(false) }
+        val rolagem = if (rolavel) Modifier.verticalScroll(rememberScrollState(), enabled = !travada) else Modifier
+        CompositionLocalProvider(LocalTravaRolagem provides { travada = it }) {
+        Column(Modifier.weight(1f).fillMaxWidth().then(rolagem).entradaSuave().padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(8.dp))
             if (onVoltar != null) {
                 BotaoVoltar(voltar, onVoltar)
@@ -123,6 +125,7 @@ fun Tela(
             if (titulo != null) Spacer(Modifier.height(18.dp))
             conteudo()
             Spacer(Modifier.height(24.dp))
+        }
         }
         rodape?.invoke()
     }

@@ -1,9 +1,13 @@
 package com.seniorlink.app.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -67,15 +71,17 @@ fun Botao(
     }
     val forma = RoundedCornerShape(16.dp)
     val ativo = habilitado && !carregando
+    val toque = remember { MutableInteractionSource() }
     Row(
         modifier
             .fillMaxWidth()
+            .afundaAoTocar(toque)
             .heightIn(min = altura)
             .alpha(if (habilitado) 1f else 0.5f)
             .clip(forma)
             .background(fundo)
             .then(if (borda != null) Modifier.border(2.dp, borda, forma) else Modifier)
-            .clickable(enabled = ativo, role = Role.Button, onClick = onClick)
+            .clickable(toque, LocalIndication.current, enabled = ativo, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -167,6 +173,55 @@ fun Opcoes(opcoes: List<String>, escolhida: String, onEscolher: (String) -> Unit
     }
 }
 
+/** Várias escolhas ao mesmo tempo, com um "certo" nas marcadas. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OpcoesMultiplas(opcoes: List<String>, escolhidas: Collection<String>, onAlternar: (String) -> Unit) {
+    val c = Cores.atual
+    FlowRow(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        opcoes.forEach { opcao ->
+            val ativa = opcao in escolhidas
+            Row(
+                Modifier.heightIn(min = 50.dp).clip(CircleShape)
+                    .background(if (ativa) c.selecao else c.superficie)
+                    .border(1.5.dp, if (ativa) c.selecao else c.bordaCampo, CircleShape)
+                    .toggleable(value = ativa, role = Role.Checkbox, onValueChange = { onAlternar(opcao) })
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (ativa) {
+                    Icone(R.drawable.il_check, tamanho = 20.dp, cor = c.sobreSelecao)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Texto(opcao, tamanho = 17.sp, cor = if (ativa) c.sobreSelecao else c.titulo, negrito = true)
+            }
+        }
+    }
+}
+
+/** Campo que não abre o teclado: o toque mostra a lista para escolher. */
+@Composable
+fun CampoEscolha(rotulo: String, valor: String, vazio: String, onAbrir: () -> Unit) {
+    val c = Cores.atual
+    val forma = RoundedCornerShape(14.dp)
+    Column(Modifier.padding(bottom = 18.dp)) {
+        Texto(rotulo, tamanho = 17.sp, cor = c.titulo, negrito = true)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(forma).background(c.superficie).border(1.5.dp, c.bordaCampo, forma)
+                .clickable(role = Role.DropdownList, onClick = onAbrir).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Texto(valor.ifBlank { vazio }, Modifier.weight(1f), cor = if (valor.isBlank()) c.textoSuave else c.texto, negrito = valor.isNotBlank())
+            Icone(R.drawable.il_chevron_right)
+        }
+    }
+}
+
 @Composable
 fun Avatar(nome: String, modifier: Modifier = Modifier, tamanho: Dp = 52.dp) {
     val partes = nome.trim().split(" ").filter { it.isNotBlank() }
@@ -213,10 +268,11 @@ fun Linha(
     } else null
 ) {
     val forma = RoundedCornerShape(18.dp)
+    val toque = remember { MutableInteractionSource() }
     Row(
-        Modifier.padding(bottom = 10.dp).fillMaxWidth().heightIn(min = 80.dp).clip(forma).background(fundo)
+        Modifier.padding(bottom = 10.dp).fillMaxWidth().heightIn(min = 80.dp).afundaAoTocar(toque).clip(forma).background(fundo)
             .border(1.5.dp, Cores.atual.linha, forma)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(toque, LocalIndication.current, role = Role.Button, onClick = onClick) else Modifier)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -298,7 +354,8 @@ fun Progresso(feitos: Int, total: Int) {
 @Composable
 fun BarraProgresso(fracao: Float, altura: Dp = 14.dp) {
     val c = Cores.atual
+    val cheia by animateFloatAsState(fracao.coerceIn(0f, 1f), tween(450), label = "progresso")
     Box(Modifier.fillMaxWidth().height(altura).clip(CircleShape).background(if (c.altoContraste) c.superficie else Color(0xFFD3E3E3))) {
-        Box(Modifier.fillMaxWidth(fracao.coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(c.acao))
+        Box(Modifier.fillMaxWidth(cheia).fillMaxHeight().clip(CircleShape).background(c.acao))
     }
 }
