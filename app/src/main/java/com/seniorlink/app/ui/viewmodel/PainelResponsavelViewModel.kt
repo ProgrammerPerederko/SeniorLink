@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -38,8 +39,14 @@ class PainelResponsavelViewModel(
 
     private val compartilhamento = SharingStarted.WhileSubscribed(5_000)
 
+    private val _carregou = MutableStateFlow(false)
+
+    /** Falso até a primeira resposta do banco, para não confundir "carregando" com "sem idoso". */
+    val carregou: StateFlow<Boolean> = _carregou.asStateFlow()
+
     val idosos: StateFlow<List<PerfilIdosoVinculado>> = repositorio.observarIdososVinculados()
         .catch { emit(emptyList()) }
+        .onEach { _carregou.value = true }
         .stateIn(viewModelScope, compartilhamento, emptyList())
 
     private val idSelecionado = MutableStateFlow("")

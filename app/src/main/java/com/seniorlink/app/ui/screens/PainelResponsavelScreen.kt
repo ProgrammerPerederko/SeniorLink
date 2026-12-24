@@ -82,6 +82,7 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
     MostrarMensagens(viewModel.mensagens)
 
     val idosos by viewModel.idosos.collectAsState()
+    val carregou by viewModel.carregou.collectAsState()
     val idosoEstado by viewModel.idosoAtual.collectAsState()
     val emergencias by viewModel.emergencias.collectAsState()
     val emEmergencia by viewModel.idosoEmEmergencia.collectAsState()
@@ -119,6 +120,8 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
         )
 
         tela == "guia" -> GuiaScreen("Guia do responsável", onVoltar = { tela = "abas" })
+
+        idoso == null && (!carregou || idosos.isNotEmpty()) -> Tela { Texto("Carregando…", cor = Cores.atual.textoSuave) }
 
         idoso == null -> InicioSemIdoso(viewModel.nomeDaConta, onAjustes, { tela = "adicionar" }, { tela = "codigo" })
 
