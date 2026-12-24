@@ -22,6 +22,7 @@ object Sessao {
     private const val KEY_PAPEL = "papel"
     private const val KEY_ID_IDOSO = "id_idoso"
     private const val KEY_NOME_IDOSO = "nome_idoso"
+    private const val KEY_COMPARTILHA = "compartilha_localizacao"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -46,12 +47,21 @@ object Sessao {
         }
     }
 
+    /** O idoso decide se a família vê a posição no dia a dia; pedidos de ajuda sempre enviam. */
+    fun compartilhaLocalizacao(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_COMPARTILHA, true)
+
+    fun definirCompartilhamento(context: Context, ligado: Boolean) {
+        prefs(context).edit { putBoolean(KEY_COMPARTILHA, ligado) }
+    }
+
     /** Apaga os dados da sessão, preservando preferências como tamanho de fonte. */
     fun limpar(context: Context) {
         prefs(context).edit {
             remove(KEY_PAPEL)
             remove(KEY_ID_IDOSO)
             remove(KEY_NOME_IDOSO)
+            remove(KEY_COMPARTILHA)
             remove("idoso_id")
             remove("email_responsavel")
         }

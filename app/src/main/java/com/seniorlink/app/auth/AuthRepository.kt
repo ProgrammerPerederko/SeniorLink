@@ -3,6 +3,7 @@ package com.seniorlink.app.auth
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.tasks.await
 
 class AuthRepository {
@@ -31,11 +32,13 @@ class AuthRepository {
         }
     }
 
-    suspend fun cadastrar(email: String, senha: String): Result<FirebaseUser> {
+    suspend fun cadastrar(nome: String, email: String, senha: String): Result<FirebaseUser> {
         return try {
             val result = auth.createUserWithEmailAndPassword(email, senha).await()
             val user = result.user
             if (user != null) {
+                // O nome aparece na lista de acessos e em "Feito por"; sem ele a conta ainda funciona.
+                runCatching { user.updateProfile(userProfileChangeRequest { displayName = nome.trim() }).await() }
                 Result.success(user)
             } else {
                 Result.failure(Exception("Erro ao criar o usuário."))

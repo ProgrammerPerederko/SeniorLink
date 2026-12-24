@@ -1,5 +1,6 @@
 package com.seniorlink.app.alarm
 
+import android.content.Intent
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -10,12 +11,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -24,7 +28,14 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import com.seniorlink.app.MainActivity
+import com.seniorlink.app.R
+import com.seniorlink.app.data.EstadoEmergencia
 import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.location.enderecoDe
+import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.screens.Mapa
 import com.seniorlink.app.ui.theme.SeniorLinkTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,6 +51,7 @@ class AlarmeDisparoEmergenciaActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SeniorLinkPrefs.inicializar(applicationContext)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -83,55 +95,27 @@ class AlarmeDisparoEmergenciaActivity : ComponentActivity() {
             pararAlarmeEFechar()
         }
 
+        val repositorio = SeniorLinkRepository()
         setContent {
             SeniorLinkTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFFD63636))
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "🚨 PEDIDO DE AJUDA URGENTE!",
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "$nomeIdoso acionou o botão de emergência!",
-                                fontSize = 16.sp,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.height(32.dp))
-                            Button(
-                                onClick = {
-                                    SeniorLinkRepository().encerrarEmergencia(idosoId)
-                                    pararAlarmeEFechar()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(56.dp)
-                            ) {
-                                Text(
-                                    text = "ESTOU ATENDENDO",
-                                    color = Color(0xFFD63636),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                )
-                            }
-                        }
+                val estado by remember { repositorio.observarEmergencia(idosoId) }.collectAsState(EstadoEmergencia(nomeIdoso = nomeIdoso))
+                val idoso by remember { repositorio.observarIdoso(idosoId) }.collectAsState(null)
+                AlarmeEmergenciaConteudo(
+                    nome = nomeIdoso.substringBefore(" "),
+                    endereco = enderecoDe(estado.latitude, estado.longitude),
+                    latitude = estado.latitude,
+                    longitude = estado.longitude,
+                    onAtender = {
+                        // Avisa quem pediu ajuda e abre o painel; o alerta só termina em "Encerrar".
+                        repositorio.atenderEmergencia(idosoId)
+                        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        pararAlarmeEFechar()
+                    },
+                    onLigar = {
+                        try { ringtone?.stop() } catch (_: Exception) { }
+                        ligarPara(this, idoso?.telefone.orEmpty())
                     }
-                }
+                )
             }
         }
     }
@@ -160,5 +144,42 @@ class AlarmeDisparoEmergenciaActivity : ComponentActivity() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+}
+
+@Composable
+internal fun AlarmeEmergenciaConteudo(
+    nome: String,
+    endereco: String?,
+    latitude: Double?,
+    longitude: Double?,
+    onAtender: () -> Unit,
+    onLigar: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFFB83232)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(24.dp))
+        Box(Modifier.size(160.dp).clip(CircleShape).background(Color(0xFFC95454)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(122.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                Icone(R.drawable.il_siren, tamanho = 74.dp, cor = Color(0xFFB83232))
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Titulo("$nome pediu ajuda", tamanho = 36.sp, cor = Color.White, alinhar = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Texto(
+            endereco ?: if (latitude == null) "Localização a caminho" else "Veja o ponto no mapa",
+            tamanho = 20.sp, cor = Color.White, alinhar = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        if (latitude != null && longitude != null) {
+            Mapa(latitude, longitude, nome, false, Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(20.dp)))
+        }
+        Spacer(Modifier.height(24.dp))
+        Botao("Estou atendendo", onAtender, tipo = TipoBotao.SobreAlerta, icone = R.drawable.il_check, altura = 84.dp, tamanho = 23.sp)
+        Spacer(Modifier.height(14.dp))
+        Botao("Ligar para $nome", onLigar, tipo = TipoBotao.ContornoClaro, icone = R.drawable.il_phone, altura = 68.dp)
     }
 }

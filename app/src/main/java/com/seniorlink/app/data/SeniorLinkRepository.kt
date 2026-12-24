@@ -39,8 +39,17 @@ data class Lembrete(
     val horario: String = "",
     val categoria: String = "Remédio",
     val concluido: Boolean = false,
-    /** Dia (yyyy-MM-dd) em que foi marcado como feito; os lembretes são diários. */
-    val concluidoEm: String = ""
+    /** Dia (yyyy-MM-dd) em que foi marcado como feito. */
+    val concluidoEm: String = "",
+    /** Quem marcou como feito e a que horas (HH:mm). */
+    val concluidoPor: String = "",
+    val concluidoHora: String = "",
+    /** Ver [Repeticao]. */
+    val repeticao: String = Repeticao.TODO_DIA,
+    val dias: String = "",
+    val data: String = "",
+    /** Ler o lembrete em voz alta quando o alarme tocar. */
+    val falar: Boolean = true
 )
 
 data class Contato(
@@ -80,6 +89,16 @@ data class EstadoEmergencia(
     val nomeIdoso: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
+    val timestamp: Long = 0L,
+    /** Quem avisou que está atendendo: uid da conta e nome. */
+    val atendentes: Map<String, String> = emptyMap()
+)
+
+/** Última posição publicada pelo celular do idoso. */
+data class Posicao(
+    val latitude: Double,
+    val longitude: Double,
+    val precisao: Double? = null,
     val timestamp: Long = 0L
 )
 
@@ -96,6 +115,14 @@ class SeniorLinkRepository {
         usuarioAutenticado() ?: throw IllegalStateException("É necessário estar autenticado.")
 
     private fun refIdoso(idosoId: String) = db.getReference("usuarios").child(idosoId)
+
+    /** Primeiro nome de quem está usando esta conta, ou vazio. */
+    fun nomeDaConta(): String {
+        val usuario = auth.currentUser
+        val nome = usuario?.displayName?.takeIf { it.isNotBlank() }
+            ?: usuario?.email?.substringBefore("@").orEmpty()
+        return nome.trim().substringBefore(" ").replaceFirstChar { it.uppercase() }
+    }
 
     /** Nome exibido na lista de acessos: nome da conta, e-mail ou o tipo de acesso. */
     private fun nomeParaMembro(papel: String): String {
@@ -388,6 +415,7 @@ class SeniorLinkRepository {
         medicamentos: String,
         endereco: String,
         telefone: String,
+        nome: String? = null,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
@@ -401,7 +429,7 @@ class SeniorLinkRepository {
             return
         }
 
-        val atualizacoes = mapOf(
+        val atualizacoes = mutableMapOf<String, Any>(
             "idade" to idade.trim(),
             "tipoSanguineo" to tipoSanguineo.trim(),
             "condicoesMedicas" to condicoesMedicas.trim(),
@@ -411,6 +439,7 @@ class SeniorLinkRepository {
             "telefone" to telefone.trim(),
             "cadastroCompleto" to true
         )
+        nome?.trim()?.takeIf { it.isNotBlank() }?.let { atualizacoes["nome"] = it }
 
         refIdoso(idosoId)
             .updateChildren(atualizacoes)
@@ -501,24 +530,131 @@ class SeniorLinkRepository {
         awaitClose { ref.removeEventListener(listener) }
     }
 
-    suspend fun salvarLembretePorIdoso(idosoId: String, titulo: String, horario: String, categoria: String) {
-        if (idosoId.isBlank() || titulo.isBlank()) return
-        val ref = refIdoso(idosoId).child("lembretes").push()
-        ref.setValue(
-            mapOf("titulo" to titulo.trim(), "horario" to horario, "categoria" to categoria, "concluido" to false)
-        ).await()
+    /** Cria o lembrete ou, se já tiver id, grava as alterações sem perder o "feito" de hoje. */
+    suspend fun salvarLembrete(idosoId: String, lembrete: Lembrete) {
+        require(idosoId.isNotBlank() && lembrete.titulo.isNotBlank())
+        val dados = mapOf(
+            "titulo" to lembrete.titulo.trim(),
+            "horario" to lembrete.horario,
+            "categoria" to lembrete.categoria,
+            "repeticao" to lembrete.repeticao,
+            "dias" to lembrete.dias,
+            "data" to lembrete.data,
+            "falar" to lembrete.falar
+        )
+        val lista = refIdoso(idosoId).child("lembretes")
+        if (lembrete.id.isBlank()) {
+            lista.push().setValue(dados + ("concluido" to false)).await()
+        } else {
+            lista.child(lembrete.id).updateChildren(dados).await()
+        }
     }
 
-    suspend fun alternarConcluidoLembretePorIdoso(idosoId: String, lembreteId: String, concluidoAtual: Boolean) {
+    suspend fun marcarLembrete(idosoId: String, lembreteId: String, feito: Boolean, por: String) {
         if (idosoId.isBlank() || lembreteId.isBlank()) return
+        val hora = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
         refIdoso(idosoId).child("lembretes").child(lembreteId).updateChildren(
-            mapOf("concluido" to !concluidoAtual, "concluidoEm" to diaAtual())
+            mapOf(
+                "concluido" to feito,
+                "concluidoEm" to diaAtual(),
+                "concluidoPor" to if (feito) por.trim().take(60) else "",
+                "concluidoHora" to if (feito) hora else ""
+            )
         ).await()
     }
 
     suspend fun excluirLembretePorIdoso(idosoId: String, lembreteId: String) {
         if (idosoId.isBlank() || lembreteId.isBlank()) return
         refIdoso(idosoId).child("lembretes").child(lembreteId).removeValue().await()
+    }
+
+    // ============================================================
+    // CONTATOS E LOCALIZAÇÃO
+    // ============================================================
+
+    fun observarContatos(idosoId: String): Flow<List<Contato>> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val ref = refIdoso(idosoId).child("contatos")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(snapshot.children.mapNotNull { it.getValue(Contato::class.java)?.copy(id = it.key.orEmpty()) })
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(emptyList())
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    suspend fun salvarContato(idosoId: String, contato: Contato) {
+        require(idosoId.isNotBlank()) { "Nenhum idoso identificado." }
+        refIdoso(idosoId).child("contatos").push().setValue(
+            mapOf("nome" to contato.nome.trim(), "parentesco" to contato.parentesco, "telefone" to contato.telefone.trim())
+        ).await()
+    }
+
+    suspend fun excluirContato(idosoId: String, contatoId: String) {
+        if (idosoId.isBlank() || contatoId.isBlank()) return
+        refIdoso(idosoId).child("contatos").child(contatoId).removeValue().await()
+    }
+
+    /** Dados do idoso em tempo real; `null` se o acesso for negado ou o registro não existir. */
+    fun observarIdoso(idosoId: String): Flow<PerfilIdosoVinculado?> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+        val ref = refIdoso(idosoId)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(if (snapshot.exists()) mapearIdoso(snapshot) else null)
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(null)
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    fun observarPosicao(idosoId: String): Flow<Posicao?> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+        val ref = db.getReference("localizacoes").child(idosoId)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val lat = snapshot.child("latitude").getValue(Double::class.java)
+                val lng = snapshot.child("longitude").getValue(Double::class.java)
+                trySend(
+                    if (lat == null || lng == null) null else Posicao(
+                        latitude = lat,
+                        longitude = lng,
+                        precisao = snapshot.child("precisao").getValue(Double::class.java),
+                        timestamp = snapshot.child("timestamp").getValue(Long::class.java) ?: 0L
+                    )
+                )
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(null)
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    /** Apaga a última posição quando o idoso para de compartilhar. */
+    fun apagarPosicao(idosoId: String) {
+        if (idosoId.isBlank()) return
+        db.getReference("localizacoes").child(idosoId).removeValue()
     }
 
     // ============================================================
@@ -560,6 +696,19 @@ class SeniorLinkRepository {
         db.getReference("emergencias").child(idosoId).updateChildren(
             mapOf("latitude" to latitude, "longitude" to longitude)
         )
+    }
+
+    /** Avisa ao idoso e aos demais que esta conta já está cuidando do pedido. */
+    fun atenderEmergencia(idosoId: String, onResultado: (Boolean) -> Unit = {}) {
+        val uid = usuarioAutenticado()
+        if (idosoId.isBlank() || uid == null) {
+            onResultado(false)
+            return
+        }
+        db.getReference("emergencias").child(idosoId).child("atendentes").child(uid)
+            .setValue(mapOf("nome" to nomeDaConta().ifBlank { "Responsável" }, "em" to ServerValue.TIMESTAMP))
+            .addOnSuccessListener { onResultado(true) }
+            .addOnFailureListener { onResultado(false) }
     }
 
     fun encerrarEmergencia(idosoId: String) {
@@ -608,7 +757,10 @@ class SeniorLinkRepository {
             nomeIdoso = snapshot.child("nomeIdoso").getValue(String::class.java).orEmpty(),
             latitude = snapshot.child("latitude").getValue(Double::class.java),
             longitude = snapshot.child("longitude").getValue(Double::class.java),
-            timestamp = snapshot.child("timestamp").getValue(Long::class.java) ?: 0L
+            timestamp = snapshot.child("timestamp").getValue(Long::class.java) ?: 0L,
+            atendentes = snapshot.child("atendentes").children.associate {
+                it.key.orEmpty() to it.child("nome").getValue(String::class.java).orEmpty()
+            }
         )
     }
 }

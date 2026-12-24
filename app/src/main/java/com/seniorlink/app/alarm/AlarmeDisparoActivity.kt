@@ -1,5 +1,8 @@
 package com.seniorlink.app.alarm
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
@@ -10,45 +13,54 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.seniorlink.app.R
+import com.seniorlink.app.data.Lembrete
 import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.theme.Cores
+import com.seniorlink.app.ui.theme.SeniorLinkTheme
+import com.seniorlink.app.util.Voz
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Calendar
-import java.util.Locale
 
+/**
+ * Tela cheia do lembrete, inclusive com o celular bloqueado.
+ *
+ * Só "Já tomei/Já fiz" marca como feito. Sair da tela adia, e se ninguém responder o som
+ * para, a notificação continua e o lembrete segue pendente para a família ver.
+ */
 class AlarmeDisparoActivity : ComponentActivity() {
 
-    private var mediaPlayer: MediaPlayer? = null
-    private var lembreteId: String = ""
-    private var idosoId: String = ""
-    private var autoCloseJob: Job? = null
+    /** Dois lembretes no mesmo horário aparecem um depois do outro. */
+    private val fila = mutableStateListOf<Pair<Lembrete, String>>()
+    private var som: MediaPlayer? = null
+    private var voz: Voz? = null
+    private var limite: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SeniorLinkPrefs.inicializar(applicationContext)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -57,44 +69,54 @@ class AlarmeDisparoActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         window.addFlags(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
-
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                concluirEFecharAlarme()
-            }
+            override fun handleOnBackPressed() = adiar()
         })
 
-        lembreteId = intent.getStringExtra("ID") ?: ""
-        idosoId = intent.getStringExtra("IDOSO_ID") ?: ""
-        val titulo = intent.getStringExtra("TITULO") ?: "Hora do seu compromisso!"
-        val categoria = intent.getStringExtra("CATEGORIA") ?: "Lembrete"
-        val horario = intent.getStringExtra("HORARIO") ?: ""
-
-        setContent {
-            TelaAlarmeBloqueado(
-                titulo = titulo,
-                categoria = categoria,
-                horario = horario,
-                onConfirmar = { concluirEFecharAlarme() },
-                onAdiar5Minutos = { adiar5Minutos(titulo, categoria) }
-            )
+        if (!receber(intent)) {
+            finishAndRemoveTask()
+            return
         }
-
-        iniciarSomAlarmeAssincrono()
-        iniciarTimeoutSeguranca()
+        setContent {
+            SeniorLinkTheme {
+                fila.firstOrNull()?.let { (lembrete, _) -> AlarmeConteudo(lembrete, ::concluir, ::adiar) }
+            }
+        }
+        tocar()
     }
 
-    private fun iniciarSomAlarmeAssincrono() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (receber(intent)) tocar()
+    }
+
+    private fun receber(intent: Intent): Boolean {
+        val item = LembreteExtras.deJson(intent.getStringExtra(LembreteExtras.JSON)) ?: return false
+        if (fila.none { it.first.id == item.first.id }) fila.add(item)
+        return true
+    }
+
+    private fun tocar() {
+        iniciarSom()
+        falarLembrete()
+        limite?.cancel()
+        limite = lifecycleScope.launch {
+            delay(3 * 60 * 1000L)
+            finishAndRemoveTask()
+        }
+    }
+
+    private fun iniciarSom() {
+        if (som != null) return
         try {
-            val uriAlarme = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(applicationContext, uriAlarme)
+            som = MediaPlayer().apply {
+                setDataSource(applicationContext, uri)
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -102,7 +124,7 @@ class AlarmeDisparoActivity : ComponentActivity() {
                         .build()
                 )
                 isLooping = true
-                setOnPreparedListener { mp -> mp.start() }
+                setOnPreparedListener { it.start() }
                 prepareAsync()
             }
         } catch (e: Exception) {
@@ -110,235 +132,105 @@ class AlarmeDisparoActivity : ComponentActivity() {
         }
     }
 
-    private fun iniciarTimeoutSeguranca() {
-        // Para o alarme automaticamente após 3 minutos se ninguém interagir, evitando toque infinito
-        autoCloseJob = lifecycleScope.launch {
-            delay(3 * 60 * 1000L)
-            concluirEFecharAlarme()
+    /** O toque abaixa enquanto a voz lê o lembrete e volta ao normal depois. */
+    private fun falarLembrete() {
+        val lembrete = fila.firstOrNull()?.first ?: return
+        if (!lembrete.falar || !SeniorLinkPrefs.leituraVozAtiva) return
+        lifecycleScope.launch {
+            delay(2_500)
+            volume(0.15f)
+            val fala = voz ?: Voz(this@AlarmeDisparoActivity, comoAlarme = true).also { voz = it }
+            fala.falar("${chamada(lembrete)}. ${lembrete.titulo}.") { runOnUiThread { volume(1f) } }
+            // Se o aparelho não tiver voz em português, o toque volta sozinho.
+            delay(8_000)
+            volume(1f)
         }
     }
 
-    private fun adiar5Minutos(titulo: String, categoria: String) {
-        autoCloseJob?.cancel()
-        pararSomAlarme()
-        val cal = Calendar.getInstance().apply {
-            add(Calendar.MINUTE, 5)
-        }
-        val novoHorario = String.format(
-            Locale.getDefault(),
-            "%02d:%02d",
-            cal.get(Calendar.HOUR_OF_DAY),
-            cal.get(Calendar.MINUTE)
-        )
-        // A soneca usa um id próprio para não mover o horário diário do lembrete.
-        val idSoneca = PREFIXO_SONECA + lembreteId.removePrefix(PREFIXO_SONECA)
-        LembreteScheduler.agendarLembrete(
-            context = this,
-            id = idSoneca,
-            titulo = titulo,
-            horario = novoHorario,
-            categoria = categoria,
-            idosoId = idosoId,
-            repetirDiariamente = false
-        )
-        Toast.makeText(this, "Adiado para às $novoHorario", Toast.LENGTH_SHORT).show()
-        finishAndRemoveTask()
-    }
-
-    private fun concluirEFecharAlarme() {
-        autoCloseJob?.cancel()
-        pararSomAlarme()
-        if (lembreteId.isNotBlank()) {
-            val repo = SeniorLinkRepository()
-            lifecycleScope.launch {
-                try {
-                    val idReal = lembreteId.removePrefix(PREFIXO_SONECA)
-                    if (idosoId.isNotBlank() && idReal.isNotBlank()) {
-                        repo.alternarConcluidoLembretePorIdoso(
-                            idosoId = idosoId,
-                            lembreteId = idReal,
-                            concluidoAtual = false
-                        )
-                    }
-                } catch (_: Exception) {
-                } finally {
-                    finishAndRemoveTask()
-                }
-            }
-        } else {
-            finishAndRemoveTask()
-        }
-    }
-
-    private fun pararSomAlarme() {
+    private fun volume(nivel: Float) {
         try {
-            mediaPlayer?.let {
-                if (it.isPlaying) it.stop()
-                it.release()
-            }
-            mediaPlayer = null
-        } catch (_: Exception) {
+            som?.setVolume(nivel, nivel)
+        } catch (_: IllegalStateException) {
         }
+    }
+
+    private fun adiar() {
+        val (lembrete, idosoId) = fila.firstOrNull() ?: return finishAndRemoveTask()
+        LembreteScheduler.adiar(this, lembrete, idosoId)
+        Toast.makeText(this, "Vai tocar de novo em 5 minutos.", Toast.LENGTH_LONG).show()
+        proximo()
+    }
+
+    private fun concluir() {
+        val (lembrete, idosoId) = fila.firstOrNull() ?: return finishAndRemoveTask()
+        val nome = Sessao.nomeIdoso(this).substringBefore(" ")
+        lifecycleScope.launch {
+            // Sem internet o Firebase guarda a marcação e envia depois; não vale prender a tela.
+            val gravacao = launch {
+                runCatching { SeniorLinkRepository().marcarLembrete(idosoId, lembrete.id, feito = true, por = nome) }
+            }
+            kotlinx.coroutines.withTimeoutOrNull(2_000) { gravacao.join() }
+            proximo()
+        }
+    }
+
+    private fun proximo() {
+        val atual = fila.firstOrNull()?.first ?: return finishAndRemoveTask()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(atual.id.hashCode())
+        fila.removeAt(0)
+        voz?.parar()
+        if (fila.isEmpty()) finishAndRemoveTask() else tocar()
     }
 
     override fun onDestroy() {
-        autoCloseJob?.cancel()
-        pararSomAlarme()
+        limite?.cancel()
+        voz?.encerrar()
+        try {
+            som?.release()
+        } catch (_: Exception) {
+        }
+        som = null
         super.onDestroy()
     }
 }
 
-@Composable
-private fun TelaAlarmeBloqueado(
-    titulo: String,
-    categoria: String,
-    horario: String,
-    onConfirmar: () -> Unit,
-    onAdiar5Minutos: () -> Unit
-) {
-    val azulEscuro = Color(0xFF0A2E4D)
-    val azulMedio = Color(0xFF1764A5)
-    val verdeMarca = Color(0xFF079B91)
-
-    val iconeCategoria = when (categoria) {
-        "Remédio" -> "💊"
-        "Consulta" -> "🩺"
-        else -> "⏰"
-    }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "pulsoAlarme")
-    val escala by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "escalaIcone"
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(azulEscuro, azulMedio)
-                )
-            )
-            .padding(22.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(30.dp),
-            color = Color.White,
-            shadowElevation = 14.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(26.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Badge da Categoria
-                Surface(
-                    shape = RoundedCornerShape(50.dp),
-                    color = verdeMarca.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = categoria.uppercase(),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = verdeMarca,
-                        letterSpacing = 1.4.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Ícone Pulsante
-                Surface(
-                    shape = CircleShape,
-                    color = verdeMarca.copy(alpha = 0.15f),
-                    modifier = Modifier
-                        .size(92.dp)
-                        .scale(escala)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(text = iconeCategoria, fontSize = 46.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Horário em destaque
-                Text(
-                    text = horario,
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Black,
-                    color = azulEscuro
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Card interno destacando o título do lembrete
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFFF3F7FA),
-                    border = BorderStroke(1.dp, Color(0xFFDCE6EE))
-                ) {
-                    Text(
-                        text = titulo,
-                        modifier = Modifier.padding(18.dp),
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF102A43),
-                        textAlign = TextAlign.Center,
-                        lineHeight = 30.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(26.dp))
-
-                // Botão Principal (Concluir)
-                Button(
-                    onClick = onConfirmar,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(68.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = verdeMarca),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
-                ) {
-                    Text(
-                        text = "✓ JÁ FIZ / CONCLUIR",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Botão Secundário (Adiar 5 minutos)
-                OutlinedButton(
-                    onClick = onAdiar5Minutos,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.5.dp, azulMedio.copy(alpha = 0.5f))
-                ) {
-                    Text(
-                        text = "⏰ Lembrar novamente em 5 min",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = azulEscuro
-                    )
-                }
-            }
-        }
-    }
+internal fun chamada(lembrete: Lembrete): String = when (lembrete.categoria) {
+    "Remédio" -> "Hora do remédio"
+    "Consulta" -> "Hora da consulta"
+    else -> "Está na hora"
 }
 
-private const val PREFIXO_SONECA = "soneca_"
+@Composable
+internal fun AlarmeConteudo(lembrete: Lembrete, onFeito: () -> Unit, onAdiar: () -> Unit) {
+    val c = Cores.atual
+    val fundo = if (c.altoContraste) c.fundo else Color(0xFF073B5C)
+    val destaque = if (c.altoContraste) c.titulo else Color.White
+    Column(
+        Modifier.fillMaxSize().background(fundo).systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(28.dp))
+        Texto(lembrete.horario, tamanho = 80.sp, cor = destaque, negrito = true, maxLinhas = 1)
+        Texto(chamada(lembrete), tamanho = 24.sp, cor = if (c.altoContraste) Color.White else Color(0xFFBFE5DF), negrito = true)
+        Spacer(Modifier.height(26.dp))
+        Box(Modifier.size(150.dp).clip(CircleShape).background(if (c.altoContraste) c.superficie else Color.White), contentAlignment = Alignment.Center) {
+            Icone(iconeDaCategoria(lembrete.categoria), tamanho = 80.dp, cor = c.acao)
+        }
+        Spacer(Modifier.height(24.dp))
+        Titulo(lembrete.titulo, tamanho = 34.sp, cor = destaque, alinhar = TextAlign.Center)
+        Spacer(Modifier.height(36.dp))
+        val fundoBotao = if (c.altoContraste) c.acao else Color.White
+        val frenteBotao = if (c.altoContraste) c.sobreAcao else c.acao
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(RoundedCornerShape(22.dp)).background(fundoBotao)
+                .clickable(role = Role.Button, onClick = onFeito).padding(14.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icone(R.drawable.il_check, tamanho = 36.dp, cor = frenteBotao)
+            Spacer(Modifier.width(12.dp))
+            Texto(if (lembrete.categoria == "Remédio") "Já tomei" else "Já fiz", tamanho = 28.sp, cor = frenteBotao, negrito = true)
+        }
+        Spacer(Modifier.height(16.dp))
+        Botao("Lembrar em 5 minutos", onAdiar, tipo = TipoBotao.ContornoClaro, icone = R.drawable.il_clock, altura = 72.dp)
+    }
+}

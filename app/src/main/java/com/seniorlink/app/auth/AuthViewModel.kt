@@ -37,10 +37,10 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun cadastrar(email: String, senha: String, onSuccess: () -> Unit) {
+    fun cadastrar(nome: String, email: String, senha: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
             _isLoading.value = true
-            val result = repository.cadastrar(email, senha)
+            val result = repository.cadastrar(nome, email, senha)
             _isLoading.value = false
             result.fold(
                 onSuccess = { onSuccess() },

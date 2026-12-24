@@ -68,7 +68,7 @@ class AlertaBackgroundService : Service() {
         val notification = NotificationCompat.Builder(this, CANAL_MONITORAMENTO)
             .setContentTitle("SeniorLink monitorando")
             .setContentText("Você será avisado se alguém pedir ajuda.")
-            .setSmallIcon(R.drawable.icon_idoso)
+            .setSmallIcon(R.drawable.il_shield_check)
             .setContentIntent(abrirApp)
             .setOngoing(true)
             .build()
@@ -140,7 +140,7 @@ class AlertaBackgroundService : Service() {
         )
 
         val notificacao = NotificationCompat.Builder(this, CANAL_EMERGENCIA)
-            .setSmallIcon(R.drawable.ic_emergencia)
+            .setSmallIcon(R.drawable.il_siren)
             .setContentTitle("🚨 $nomeIdoso pediu ajuda!")
             .setContentText("Toque para ver a localização e atender.")
             .setPriority(NotificationCompat.PRIORITY_MAX)

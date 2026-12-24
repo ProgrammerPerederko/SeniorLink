@@ -13,6 +13,7 @@ import com.google.android.gms.location.Priority
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.seniorlink.app.BuildConfig
+import com.seniorlink.app.data.Sessao
 
 /**
  * Captura a localização do aparelho e, quando [idosoId] é informado, publica em
@@ -27,6 +28,8 @@ class LocationRepository(
     companion object {
         private const val TAG = "SeniorLinkLocation"
     }
+
+    private val contexto = context.applicationContext
 
     private val fusedLocationClient: FusedLocationProviderClient =
         LocationServices.getFusedLocationProviderClient(context.applicationContext)
@@ -74,6 +77,14 @@ class LocationRepository(
             }
     }
 
+    /** Última posição conhecida, para o pedido de ajuda já sair com o local. */
+    @SuppressLint("MissingPermission")
+    fun ultimaPosicao(aoReceber: (Location?) -> Unit) {
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { aoReceber(it) }
+            .addOnFailureListener { aoReceber(null) }
+    }
+
     fun pararAtualizacao() {
         fusedLocationClient.removeLocationUpdates(locationCallback)
         onLocationUpdated = null
@@ -82,6 +93,7 @@ class LocationRepository(
 
     private fun salvarLocalizacao(location: Location) {
         val ref = locationRef() ?: return
+        if (!Sessao.compartilhaLocalizacao(contexto)) return
 
         val dados = mapOf(
             "latitude" to location.latitude,
