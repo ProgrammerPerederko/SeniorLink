@@ -20,6 +20,8 @@
     <!-- Permissões para Serviço em Segundo Plano (Foreground Service) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Leitura em voz alta: necessário para achar o motor de voz no Android 11+ -->
     <queries>
@@ -92,6 +94,30 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Confere no celular de quem acompanha se um lembrete ficou sem confirmação -->
+        <receiver
+            android:name=".alarm.EsquecimentoReceiver"
+            android:exported="false" />
+
+        <!-- Ficha para quem socorre, só se o idoso ligar a opção -->
+        <activity
+            android:name=".alarm.FichaBloqueioActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SeniorLink" />
+
+        <!-- Lembretes e localização do idoso com o app fechado -->
+        <service
+            android:name=".services.CompanhiaService"
+            android:exported="false"
+            android:foregroundServiceType="location|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Recebe lembretes de remédio criados pela família e agenda os alarmes no celular do idoso." />
+        </service>
 
         <!-- Serviço de Monitoramento de Emergência em Segundo Plano -->
         <service

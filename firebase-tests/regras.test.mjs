@@ -330,6 +330,17 @@ describe('localização e emergência', () => {
     await assertSucceeds(db(RESPONSAVEL).ref(`emergencias/${IDOSO}`).update({ ativo: false }));
   });
 
+  test('esquecimentos e área só para quem é membro', async () => {
+    const base = `usuarios/${IDOSO}`;
+    const registro = { tipo: 'Remédio', texto: 'Losartana', em: Date.now(), por: 'Ana', automatico: false };
+    await assertSucceeds(db(RESPONSAVEL).ref(`${base}/esquecimentos/a`).set(registro));
+    await assertSucceeds(db(RESPONSAVEL).ref(`${base}/area`).set({ latitude: -23.5, longitude: -46.5, raio: 2000 }));
+    await assertSucceeds(db(RESPONSAVEL).ref(`${base}/area`).remove());
+    await assertFails(db(ESTRANHO).ref(`${base}/esquecimentos/b`).set(registro));
+    await assertFails(db(ESTRANHO).ref(`${base}/esquecimentos`).once('value'));
+    await assertFails(db(ESTRANHO).ref(`${base}/area`).set({ latitude: 0, longitude: 0, raio: 1 }));
+  });
+
   test('membro apaga a localização ao parar de compartilhar', async () => {
     await assertSucceeds(db(RESPONSAVEL).ref(`localizacoes/${IDOSO}`).set({ latitude: -23.5, longitude: -46.5 }));
     await assertSucceeds(db(RESPONSAVEL).ref(`localizacoes/${IDOSO}`).remove());

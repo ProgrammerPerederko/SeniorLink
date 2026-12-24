@@ -30,6 +30,8 @@ import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.model.SeniorLinkPrefs
 import com.seniorlink.app.navigation.Navegacao
 import com.seniorlink.app.services.AlertaBackgroundService
+import com.seniorlink.app.services.CompanhiaService
+import com.seniorlink.app.services.FichaBloqueio
 import com.seniorlink.app.ui.components.BarraAjuda
 import com.seniorlink.app.ui.screens.*
 import com.seniorlink.app.ui.theme.Cores
@@ -66,6 +68,8 @@ class MainActivity : ComponentActivity() {
 /** Encerra a sessão: para o monitoramento, limpa os dados locais e sai do Firebase. */
 fun encerrarSessao(context: Context) {
     context.stopService(Intent(context, AlertaBackgroundService::class.java))
+    CompanhiaService.parar(context)
+    FichaBloqueio.apagar(context)
     // Sem sessão, os lembretes deste aparelho não têm mais dono.
     LembreteScheduler.cancelarTodos(context)
     Sessao.limpar(context)

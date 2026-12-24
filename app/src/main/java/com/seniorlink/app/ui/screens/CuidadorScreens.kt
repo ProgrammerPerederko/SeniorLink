@@ -71,6 +71,8 @@ fun CuidadorScreen(onAjustes: () -> Unit) {
             onVincular = { codigo -> viewModel.vincular(codigo) { tela = "abas" } }
         )
 
+        tela == "esquecimentos" -> EsquecimentosScreen(idoso, viewModel.nomeDaConta) { tela = "abas" }
+
         tela == "emergencia" -> {
             val emergencia: EmergenciaViewModel = viewModel(key = "emergencia_${idoso.id}") { EmergenciaViewModel(idoso.id) }
             MostrarMensagens(emergencia.mensagens)
@@ -109,7 +111,7 @@ fun CuidadorScreen(onAjustes: () -> Unit) {
                 lembretes = lembretes.orEmpty(), agora = relogio(),
                 onAjustes = onAjustes, onTrocar = { trocando = true }, onAgenda = { aba = 1 },
                 onMarcar = { agenda.marcar(it, viewModel.nomeDaConta) },
-                onEmergencia = { tela = "emergencia" }, rodape = rodape
+                onEmergencia = { tela = "emergencia" }, onEsquecimentos = { tela = "esquecimentos" }, rodape = rodape
             )
         }
     }
@@ -164,6 +166,7 @@ internal fun InicioCuidadorConteudo(
     onAgenda: () -> Unit,
     onMarcar: (Lembrete) -> Unit,
     onEmergencia: () -> Unit,
+    onEsquecimentos: () -> Unit,
     rodape: @Composable () -> Unit
 ) {
     val deHoje = lembretes.filter { Repeticao.valeNoDia(it, agora) }
@@ -184,6 +187,7 @@ internal fun InicioCuidadorConteudo(
             Progresso(deHoje.count { it.concluido }, deHoje.size)
             deHoje.filter { !it.concluido }.take(3).forEach { CartaoLembrete(it, detalheDoLembrete(it), true, { onMarcar(it) }, onAgenda) }
         }
+        Linha("Esquecimentos", "Ver ou anotar algo que passou", R.drawable.il_clock, onClick = onEsquecimentos)
         val atencao = listOfNotNull(
             idoso.alergias.takeIf { it.isNotBlank() }?.let { "Alergias: $it." },
             idoso.condicoesMedicas.takeIf { it.isNotBlank() }?.let { "Condições: $it." }

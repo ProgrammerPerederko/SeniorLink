@@ -110,6 +110,7 @@ fun MinhaLocalizacaoScreen(onVoltar: () -> Unit, rodape: @Composable () -> Unit)
             compartilha = it
             Sessao.definirCompartilhamento(context, it)
             if (!it) repositorio.apagarPosicao(idosoId)
+            com.seniorlink.app.services.CompanhiaService.iniciar(context)
         }
     }
 }
@@ -123,7 +124,8 @@ internal fun MapaDoIdosoConteudo(
     agora: Long,
     onLigar: () -> Unit,
     onComoChegar: () -> Unit,
-    rodape: @Composable () -> Unit
+    rodape: @Composable () -> Unit,
+    extra: @Composable () -> Unit = {}
 ) {
     val primeiroNome = nome.substringBefore(" ")
     Tela("Onde $primeiroNome está", rodape = rodape) {
@@ -152,11 +154,13 @@ internal fun MapaDoIdosoConteudo(
         Botao("Como chegar", onComoChegar, icone = R.drawable.il_navigation)
         Spacer(Modifier.height(12.dp))
         Botao("Ligar para $primeiroNome", onLigar, tipo = TipoBotao.Secundario, icone = R.drawable.il_phone)
+        Spacer(Modifier.height(16.dp))
+        extra()
     }
 }
 
 @Composable
-fun MapaDoIdosoScreen(idosoId: String, nome: String, telefone: String, rodape: @Composable () -> Unit) {
+fun MapaDoIdosoScreen(idosoId: String, nome: String, telefone: String, rodape: @Composable () -> Unit, extra: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val repositorio = remember { SeniorLinkRepository() }
     val posicao by remember(idosoId) { repositorio.observarPosicao(idosoId) }.collectAsState(initial = null)
@@ -164,7 +168,7 @@ fun MapaDoIdosoScreen(idosoId: String, nome: String, telefone: String, rodape: @
         nome, posicao, enderecoDe(posicao?.latitude, posicao?.longitude), relogio(),
         onLigar = { ligarPara(context, telefone) },
         onComoChegar = { posicao?.let { abrirRota(context, it.latitude, it.longitude) } },
-        rodape = rodape
+        rodape = rodape, extra = extra
     )
 }
 

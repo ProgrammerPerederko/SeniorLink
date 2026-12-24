@@ -71,14 +71,17 @@ internal fun ContatosConteudo(
         Botao("Adicionar contato", onNovo, tipo = TipoBotao.Secundario, icone = R.drawable.il_plus, altura = 64.dp)
     }
     aberto?.let { contato ->
+        var confirmarExclusao by remember(contato.id) { mutableStateOf(false) }
         Painel(contato.nome, { aberto = null }) {
             Texto(listOf(contato.parentesco, contato.telefone).filter { it.isNotBlank() }.joinToString("\n"), tamanho = 20.sp)
             Spacer(Modifier.height(20.dp))
             Botao("Ligar", { onLigar(contato.telefone) }, icone = R.drawable.il_phone, altura = 68.dp)
             Spacer(Modifier.height(12.dp))
-            Botao("Excluir contato", {
-                aberto = null
-                onExcluir(contato)
+            Botao(if (confirmarExclusao) "Toque de novo para excluir" else "Excluir contato", {
+                if (confirmarExclusao) {
+                    aberto = null
+                    onExcluir(contato)
+                } else confirmarExclusao = true
             }, tipo = TipoBotao.Remover, icone = R.drawable.il_trash_2)
         }
     }

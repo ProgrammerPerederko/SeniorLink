@@ -1,5 +1,6 @@
 package com.seniorlink.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,7 @@ import com.seniorlink.app.location.LocationRepository
 import com.seniorlink.app.ui.components.*
 import com.seniorlink.app.ui.theme.Cores
 import com.seniorlink.app.ui.viewmodel.EmergenciaViewModel
+import com.seniorlink.app.util.Sirene
 
 private const val SAMU = "192"
 
@@ -58,7 +61,27 @@ fun EmergenciaScreen(onVoltar: () -> Unit) {
 
     val acompanhantes = membros.filter { it.papel != Papel.IDOSO }
     if (estado.ativo) {
-        PedidoEnviadoConteudo(estado, enviando, acompanhantes, contatos.firstOrNull(), { ligarPara(context, it) }, viewModel::encerrar, onVoltar)
+        val sirene = remember { Sirene(context, volumeMaximo = true) }
+        var tocando by remember { mutableStateOf(false) }
+        val view = LocalView.current
+        // A tela fica acesa e presa no pedido até ele terminar.
+        DisposableEffect(Unit) {
+            view.keepScreenOn = true
+            onDispose {
+                view.keepScreenOn = false
+                sirene.parar()
+            }
+        }
+        BackHandler { }
+        PedidoEnviadoConteudo(
+            estado, enviando, acompanhantes, contatos.firstOrNull(), tocando,
+            onLigar = { ligarPara(context, it) },
+            onSirene = {
+                tocando = !tocando
+                if (tocando) sirene.tocar() else sirene.parar()
+            },
+            onCancelar = viewModel::encerrar
+        )
     } else {
         PedirAjudaConteudo(
             acompanhantes = acompanhantes,
@@ -165,15 +188,16 @@ internal fun PedidoEnviadoConteudo(
     enviando: Boolean,
     acompanhantes: List<Membro>,
     contato: Contato?,
+    tocando: Boolean,
     onLigar: (String) -> Unit,
-    onCancelar: () -> Unit,
-    onVoltar: () -> Unit
+    onSirene: () -> Unit,
+    onCancelar: () -> Unit
 ) {
+    var confirmar by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(Color(0xFFB83232)).verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth()) { BotaoVoltar("Voltar", onVoltar) }
         Spacer(Modifier.height(16.dp))
         Box(Modifier.size(112.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
             Icone(if (enviando) R.drawable.il_clock else R.drawable.il_check, tamanho = 66.dp, cor = Color(0xFFB83232))
@@ -210,7 +234,25 @@ internal fun PedidoEnviadoConteudo(
         }
         Botao("Ligar para o SAMU 192", { onLigar(SAMU) }, tipo = if (contato == null) TipoBotao.SobreAlerta else TipoBotao.ContornoClaro, icone = R.drawable.il_heart_pulse, altura = 68.dp)
         Spacer(Modifier.height(12.dp))
-        Botao("Já estou bem, cancelar", onCancelar, tipo = TipoBotao.ContornoClaro, altura = 64.dp)
+        Botao(if (tocando) "Parar o alarme" else "Tocar alarme alto", onSirene, tipo = TipoBotao.ContornoClaro, icone = R.drawable.il_volume_2, altura = 64.dp)
+        Spacer(Modifier.height(12.dp))
+        Botao("Já estou bem, cancelar", { confirmar = true }, tipo = TipoBotao.ContornoClaro, altura = 64.dp)
+    }
+    if (confirmar) ConfirmarEncerramento("Você está bem?", "Quem acompanha você vai ver que o pedido terminou.", "Sim, estou bem", { confirmar = false }, onCancelar)
+}
+
+/** Encerrar um alerta por engano deixa alguém sem socorro, então sempre pede confirmação. */
+@Composable
+internal fun ConfirmarEncerramento(titulo: String, texto: String, acao: String, onFechar: () -> Unit, onConfirmar: () -> Unit) {
+    Painel(titulo, onFechar) {
+        Texto(texto, tamanho = 20.sp)
+        Spacer(Modifier.height(20.dp))
+        Botao(acao, {
+            onFechar()
+            onConfirmar()
+        }, altura = 68.dp)
+        Spacer(Modifier.height(12.dp))
+        Botao("Continuar com o alerta", onFechar, tipo = TipoBotao.Secundario, altura = 68.dp)
     }
 }
 
@@ -227,12 +269,14 @@ internal fun EmergenciaCuidadorConteudo(
     onLigar: (String) -> Unit
 ) {
     val primeiroNome = idoso.nome.substringBefore(" ")
+    var confirmar by remember { mutableStateOf(false) }
+    if (confirmar) ConfirmarEncerramento("Encerrar o alerta?", "Encerre só se $primeiroNome já estiver em segurança.", "Encerrar alerta", { confirmar = false }, onEncerrar)
     Tela("Emergência com $primeiroNome", "O responsável recebe o alerta na hora.", onVoltar = onVoltar) {
         if (estado.ativo) {
             Aviso("Há um pedido de ajuda ativo." + if (estado.atendentes.isEmpty()) "" else " Atendendo: ${juntarNomes(estado.atendentes.values.toList())}.", R.drawable.il_siren, atencao = true)
             Botao("Estou atendendo", onAtender, icone = R.drawable.il_check, altura = 72.dp)
             Spacer(Modifier.height(12.dp))
-            Botao("Encerrar alerta", onEncerrar, tipo = TipoBotao.Remover)
+            Botao("Encerrar alerta", { confirmar = true }, tipo = TipoBotao.Remover)
         } else {
             Botao("Avisar o responsável", onAvisar, tipo = TipoBotao.Ajuda, icone = R.drawable.il_siren, altura = 84.dp, tamanho = 22.sp)
         }

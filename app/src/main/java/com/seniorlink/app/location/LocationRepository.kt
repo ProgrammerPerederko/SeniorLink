@@ -22,7 +22,9 @@ import com.seniorlink.app.data.Sessao
  */
 class LocationRepository(
     context: Context,
-    private val idosoId: String = ""
+    private val idosoId: String = "",
+    prioridade: Int = Priority.PRIORITY_HIGH_ACCURACY,
+    intervaloMs: Long = 10_000L
 ) {
 
     companion object {
@@ -40,8 +42,8 @@ class LocationRepository(
         }
 
     private val locationRequest =
-        LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
-            .setMinUpdateIntervalMillis(5_000L)
+        LocationRequest.Builder(prioridade, intervaloMs)
+            .setMinUpdateIntervalMillis(intervaloMs / 2)
             .build()
 
     private var onLocationUpdated: ((Location) -> Unit)? = null

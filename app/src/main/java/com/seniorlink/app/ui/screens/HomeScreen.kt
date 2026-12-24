@@ -32,11 +32,13 @@ import com.google.firebase.auth.FirebaseAuth
 import com.seniorlink.app.R
 import com.seniorlink.app.alarm.HorarioLembrete
 import com.seniorlink.app.alarm.LembreteScheduler
+import com.seniorlink.app.data.EstadoEmergencia
 import com.seniorlink.app.data.Lembrete
 import com.seniorlink.app.data.Repeticao
 import com.seniorlink.app.data.SeniorLinkRepository
 import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.location.LocationRepository
+import com.seniorlink.app.services.CompanhiaService
 import com.seniorlink.app.ui.components.*
 import com.seniorlink.app.ui.theme.Cores
 import com.seniorlink.app.ui.viewmodel.LembretesViewModel
@@ -89,6 +91,13 @@ fun HomeScreen(onNavigate: (String) -> Unit, onAcessoRemovido: () -> Unit = {}) 
         if (temGps && idosoId.isNotBlank()) localizacao.iniciarAtualizacao { }
         onDispose { localizacao.pararAtualizacao() }
     }
+
+    // Com o app fechado, quem cuida de lembretes e localização é o serviço.
+    LaunchedEffect(temGps) { CompanhiaService.iniciar(context) }
+
+    // Um pedido de ajuda aberto volta para a tela dele, mesmo depois de fechar o app.
+    val emergencia by remember(idosoId) { repositorio.observarEmergencia(idosoId) }.collectAsState(initial = EstadoEmergencia())
+    LaunchedEffect(emergencia.ativo) { if (emergencia.ativo) onNavigate("emergencia") }
 
     InicioIdosoConteudo(
         nome = nome,

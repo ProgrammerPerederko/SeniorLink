@@ -16,7 +16,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.seniorlink.app.R
+import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.services.CompanhiaService
 import com.seniorlink.app.ui.components.*
 import com.seniorlink.app.ui.theme.Cores
 
@@ -49,6 +51,17 @@ fun ConfiguracoesScreen(
         LinhaChave("Alto contraste", "Fundo escuro, letra amarela", R.drawable.il_contrast, SeniorLinkPrefs.altoContraste) { SeniorLinkPrefs.altoContraste = it }
         if (onPerfil != null) {
             LinhaChave("Leitura em voz alta", "Fala os lembretes ao tocar", R.drawable.il_volume_2, SeniorLinkPrefs.leituraVozAtiva) { SeniorLinkPrefs.leituraVozAtiva = it }
+        }
+        if (onPerfil != null) {
+            var ficha by remember { mutableStateOf(Sessao.fichaNoBloqueio(context)) }
+            LinhaChave(
+                "Ficha na tela bloqueada", if (ficha) "Quem pegar o celular pode ver sua ficha de saúde" else "Ajuda quem socorrer você",
+                R.drawable.il_heart_pulse, ficha
+            ) {
+                ficha = it
+                Sessao.definirFichaNoBloqueio(context, it)
+                CompanhiaService.iniciar(context)
+            }
         }
         // As notificações são controladas pelo Android; uma chave aqui daria uma falsa impressão.
         Linha("Notificações", "Abrir as opções do celular", R.drawable.il_bell, onClick = {
