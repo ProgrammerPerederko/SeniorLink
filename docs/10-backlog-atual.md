@@ -1,6 +1,6 @@
 # 10 — Backlog atual
 
-> Revisado em 23/12/2026. A ordem abaixo considera primeiro o que impede uma entrega confiável e segura.
+> Revisado em 24/12/2026. A ordem abaixo considera primeiro o que impede uma entrega confiável e segura.
 
 ## P0 — bloqueadores de estabilidade e entrega
 
@@ -52,8 +52,12 @@
 
 ## P3 — produto
 
-- [ ] Treinamento avançado do idoso
-- [ ] Central de ajuda
+- [x] Treinamento avançado do idoso
+- [x] Dúvidas do celular e prevenção de golpes
+- [x] Documentos e exames
+- [x] Histórico de cuidados
+- [ ] Validar a percepção de quedas em aparelho físico
+- [ ] Decidir planos, IA, tag física e diabetes (ver roadmap)
 - [ ] Histórico de localização com retenção definida
 - [ ] Logs de segurança
 - [ ] Telemetria de erros

@@ -73,6 +73,13 @@
 - [ ] Checklist final
 - [ ] Preparação para loja
 
+## Depende de decisão
+
+- [ ] #20 e #33: teste grátis e planos (preço, prazo e Google Play Billing)
+- [ ] #21: assistente com IA (custo por uso e servidor próprio)
+- [ ] #32: tag física (qual aparelho usar)
+- [ ] #34: solução de diabetes (parceiro e dados que podem ser usados)
+
 ## Critério de avanço
 
 Uma fase só avança quando os itens críticos da fase anterior estiverem validados e documentados.

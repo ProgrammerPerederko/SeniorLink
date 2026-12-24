@@ -77,6 +77,13 @@ Esta auditoria registra tanto correções já aplicadas quanto riscos que depend
 - há uma fonte única, `emergencias/{idosoId}`, sem gravações duplicadas e sem coordenadas 0,0;
 - o aviso com o app fechado usa notificação de tela cheia, compatível com o Android 10+.
 
+## Documentos de saúde (24/12/2026)
+
+- só membros do idoso leem ou gravam `documentos` e `documentos_paginas`; há testes de acesso cruzado;
+- as páginas não têm criptografia própria: quem administra o projeto Firebase consegue abri-las;
+- fotos temporárias ficam na área privada do app e são apagadas depois da leitura;
+- os controles do responsável são de interface, não de autorização.
+
 ## Riscos ainda existentes
 
 1. A retenção de localização e do histórico de emergências não está definida.

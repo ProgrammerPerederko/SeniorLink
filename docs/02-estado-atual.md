@@ -1,6 +1,6 @@
 # 02 — Estado atual
 
-> Revisão técnica em 23/12/2026.
+> Revisão técnica em 24/12/2026.
 
 ## Plataforma
 
@@ -86,6 +86,14 @@ Correções relevantes desta revisão:
 - listeners duplicados do serviço reduzidos;
 - preferências locais persistidas;
 - documentação do Firebase consolidada.
+
+## Recursos de 24/12/2026
+
+- **Quedas** (`util/DetectorDeQueda.kt`, `services/VigiaDeQueda.kt`): desligado por padrão. É uma ajuda, não um equipamento médico: pode falhar ou tocar sem motivo.
+- **Voz** (`util/ComandoVoz.kt`): usa o reconhecimento de voz do celular e frases conhecidas. Não há IA conversacional.
+- **Documentos** (`util/LeitorDeDocumento.kt`): até 10 páginas por documento, salvas como imagem no Realtime Database.
+- **Controles**: mudam o que aparece no app do idoso; não são uma barreira de segurança no banco.
+- **Histórico**: guarda o que foi confirmado a partir desta versão; a tela mostra os últimos 14 dias.
 
 ## Segundo plano
 

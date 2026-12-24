@@ -116,3 +116,10 @@ Pendente: teste em aparelho físico.
 - o app do idoso passa a funcionar em segundo plano;
 - o alarme de emergência não para mais sozinho depois de 1 minuto;
 - pendente: teste em aparelho físico de alarme, esquecimento, área e ficha bloqueada.
+
+## 24/12/2026 — Itens restantes do quadro
+
+- issues tratadas: #8, #11, #13, #17, #24, #29, #30 e #31; #21 em parte, sem IA;
+- queda, voz, paciência, documentos, golpes, controles, histórico e guia com progresso;
+- regras novas para documentos: é preciso publicar `database.rules.json`;
+- pendente: teste em aparelho físico, principalmente da percepção de quedas.

@@ -27,7 +27,12 @@ O SeniorLink reúne em um só lugar localização, ficha de informações import
 - **Lembretes** com alarmes para medicações e compromissos.
 - **Emergência**: alerta com tela dedicada para acionamento rápido.
 - **Ligações rápidas** para contatos de confiança.
-- **Jogos e treinamento** para inclusão digital do idoso.
+- **Percepção de quedas** opcional, com 45 segundos para a pessoa dizer que está bem.
+- **Falar com o SeniorLink**: comandos de voz simples, sem serviço de IA pago.
+- **Documentos e exames** guardados por foto ou PDF.
+- **Histórico** dos cuidados confirmados.
+- **Jogos e treinamento** para inclusão digital, com lições sobre problemas do celular e golpes.
+- **Controles**: o responsável escolhe o que o idoso pode alterar. O pedido de ajuda nunca é limitado.
 
 > Algumas funcionalidades ainda estão em desenvolvimento. Consulte o [roadmap](docs/06-roadmap.md) e o [backlog atual](docs/10-backlog-atual.md).
 

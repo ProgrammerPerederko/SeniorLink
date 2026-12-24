@@ -1,6 +1,6 @@
 # 04 — Mapa de telas
 
-> Atualizado em 23/12/2026, com o novo layout.
+> Atualizado em 24/12/2026.
 
 ## Entrada
 
@@ -20,10 +20,11 @@ Boas-vindas (4 páginas) → Escolher perfil
 Início (próximo lembrete em destaque)
 ├── Lembretes → Novo / Editar / Excluir
 ├── Ligar → Novo contato
-├── Aprender → Lição passo a passo
-├── Jogos → 5 jogos e placar
+├── Falar → comando de voz
+├── Aprender → Lição passo a passo / Recebi algo estranho
+├── Jogos → 6 jogos e placar
 ├── Onde estou → mostrar ou não a posição
-├── Ajustes → Perfil, Contatos, Localização
+├── Ajustes → Perfil, Contatos, Localização, Documentos, Perceber quedas
 └── Preciso de ajuda → Confirmar → Pedido enviado
 ```
 
@@ -37,7 +38,7 @@ Início (próximo lembrete em destaque)
 | 4 | Contatos | Contatos |
 | 5 | Acessos | Guia |
 
-O responsável abre a ficha de saúde e o guia pelo Início. O cuidador abre a Emergência pelo Início.
+O responsável abre pelo Início a ficha de saúde, os documentos, os esquecimentos, "O que pode usar" e o guia. O cuidador abre pelo Início a Emergência, os documentos e os esquecimentos. O histórico fica na Agenda.
 
 ## Telas cheias
 
@@ -45,6 +46,7 @@ O responsável abre a ficha de saúde e o guia pelo Início. O cuidador abre a E
 |---|---|
 | Alarme do lembrete | `alarm/AlarmeDisparoActivity.kt` |
 | Alarme de emergência | `alarm/AlarmeDisparoEmergenciaActivity.kt` |
+| Você está bem? (queda) | `alarm/QuedaActivity.kt` |
 
 ## Onde fica cada coisa
 

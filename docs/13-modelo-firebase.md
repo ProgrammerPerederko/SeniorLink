@@ -225,3 +225,19 @@ usuarios/{idosoId}/area/
 └── raio                                 # metros
 usuarios/{idosoId}/lembretes/{id}/alteradoEm
 ```
+
+## Campos adicionados em 24/12/2026
+
+```text
+usuarios/{idosoId}/controles/
+├── jogos, editarContatos, editarLembretes   # ausente = liberado
+usuarios/{idosoId}/historico/{yyyy-MM-dd}/{lembreteId}/
+├── titulo, horario, hora, por
+documentos/{idosoId}/{documentoId}/
+├── nome, tipo, em, por
+└── paginas                                  # 1 a 10
+documentos_paginas/{idosoId}/{documentoId}/p0…p9   # JPEG em base64, até 900.000 caracteres
+emergencias/{idosoId}/motivo                 # "queda" ou ausente
+```
+
+`documentos` e `documentos_paginas` ficam fora de `usuarios` para que abrir o perfil não baixe as imagens. Publique as regras antes de usar.
