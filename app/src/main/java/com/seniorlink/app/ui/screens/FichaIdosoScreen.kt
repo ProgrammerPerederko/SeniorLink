@@ -59,7 +59,6 @@ internal fun FormularioFicha(
     onConcluido: () -> Unit
 ) {
     val context = LocalContext.current
-    val repositorio = remember { SeniorLinkRepository() }
     var f by rememberSaveable(idoso.id, stateSaver = salvarFicha) { mutableStateOf(idoso.copy(tipoSanguineo = OpcoesDaFicha.sangueDe(idoso.tipoSanguineo))) }
     var condicoes by rememberSaveable(idoso.id, stateSaver = salvarEscolha) { mutableStateOf(OpcoesDaFicha.condicoes.ler(idoso.condicoesMedicas)) }
     var remedios by rememberSaveable(idoso.id, stateSaver = salvarEscolha) { mutableStateOf(OpcoesDaFicha.remedios.ler(idoso.medicamentos)) }
@@ -76,7 +75,7 @@ internal fun FormularioFicha(
             return
         }
         salvando = true
-        repositorio.atualizarFichaCompletaIdoso(
+        SeniorLinkRepository().atualizarFichaCompletaIdoso(
             idosoId = f.id, idade = f.idade, tipoSanguineo = f.tipoSanguineo, condicoesMedicas = condicoes.texto,
             alergias = alergias.texto, medicamentos = remedios.texto, endereco = f.endereco, telefone = f.telefone,
             nome = if (editarNome) f.nome else null,

@@ -91,10 +91,13 @@ internal fun JogoDaMemoria(onSair: () -> Unit, onPontos: (Int) -> Unit) {
     var cartas by remember { mutableStateOf(baralho(nivel)) }
     var abertas by remember { mutableStateOf<List<Int>>(emptyList()) }
     var tentativas by remember { mutableIntStateOf(0) }
+    // Cartas novas a cada partida: sem isso, a figura nova apareceria enquanto a antiga fecha.
+    var partida by remember { mutableIntStateOf(0) }
     val venceu = cartas.all { it.combinada }
     fun recomecar(novo: Nivel) {
         nivel = novo
         cartas = baralho(novo)
+        partida++
         abertas = emptyList()
         tentativas = 0
     }
@@ -116,7 +119,7 @@ internal fun JogoDaMemoria(onSair: () -> Unit, onPontos: (Int) -> Unit) {
         cartas.indices.chunked(nivel.colunas).forEach { linha ->
             Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 linha.forEach { i ->
-                    key(nivel, i) {
+                    key(partida, i) {
                         CartaDaMemoria(cartas[i], i, nivel.colunas > 3, abertas.size < 2, Modifier.weight(1f)) {
                             cartas = cartas.mapIndexed { j, outra -> if (j == i) outra.copy(virada = true) else outra }
                             abertas = abertas + i
