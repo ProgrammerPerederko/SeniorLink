@@ -2,6 +2,8 @@ package com.seniorlink.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -10,7 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import com.seniorlink.app.R
 import com.seniorlink.app.alarm.AlarmeConteudo
 import com.seniorlink.app.alarm.AlarmeEmergenciaConteudo
@@ -28,10 +36,13 @@ import com.seniorlink.app.ui.theme.Cores
 import com.seniorlink.app.ui.theme.SeniorLinkTheme
 import java.io.File
 import java.util.Calendar
+import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -69,7 +80,22 @@ class ImagensDasTelasTest {
     private val ajuda: @Composable () -> Unit = { BarraAjuda {} }
     private fun abas(i: Int): @Composable () -> Unit = { BarraAbas(abasResponsavel, i) {} }
 
+    private val problemas = mutableListOf<String>()
+
+    @After
+    fun semProblemasDeLayout() {
+        assertTrue("Problemas de layout:\n" + problemas.distinct().joinToString("\n"), problemas.isEmpty())
+    }
+
+    /** Salva a imagem no celular comum e confere o layout também no pequeno com letra extra. */
     private fun salvar(nome: String, contraste: Boolean = false, escala: Float = 1f, tela: @Composable () -> Unit) {
+        RuntimeEnvironment.setQualifiers("w412dp-h892dp-xhdpi")
+        desenhar(nome, contraste, escala, true, tela)
+        RuntimeEnvironment.setQualifiers("w360dp-h720dp-xhdpi")
+        desenhar("$nome (360dp, letra extra)", contraste, 1.3f, false, tela)
+    }
+
+    private fun desenhar(nome: String, contraste: Boolean, escala: Float, guardar: Boolean, tela: @Composable () -> Unit) {
         val controle = Robolectric.buildActivity(ComponentActivity::class.java)
         val activity = controle.get()
         activity.setTheme(R.style.Theme_SeniorLink)
@@ -81,11 +107,45 @@ class ImagensDasTelasTest {
         }
         ShadowLooper.idleMainLooper()
         val raiz = activity.window.decorView
+        conferir(nome, raiz)
+        if (!guardar) {
+            controle.pause().stop().destroy()
+            return
+        }
         val imagem = Bitmap.createBitmap(raiz.width, raiz.height, Bitmap.Config.ARGB_8888)
         raiz.draw(Canvas(imagem))
         File("build/telas").apply { mkdirs() }.resolve("$nome.png").outputStream().use { imagem.compress(Bitmap.CompressFormat.PNG, 90, it) }
         controle.pause().stop().destroy()
     }
+
+    private fun conferir(nome: String, raiz: View) {
+        val compose = raiz.comFilhas().filterIsInstance<RootForTest>().first()
+        val largura = raiz.width.toFloat()
+        fun visitar(no: SemanticsNode, rolavel: Boolean) {
+            val textos = mutableListOf<TextLayoutResult>()
+            no.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textos)
+            textos.forEach { medida ->
+                val texto = medida.layoutInput.text.text
+                if (medida.hasVisualOverflow) problemas += "$nome: texto cortado \"$texto\""
+                for (linha in 0 until medida.lineCount - 1) {
+                    val fim = medida.getLineEnd(linha)
+                    if (fim in 1 until texto.length && texto[fim - 1].isLetterOrDigit() && texto[fim].isLetterOrDigit()) {
+                        problemas += "$nome: palavra partida em \"$texto\""
+                    }
+                }
+            }
+            val limites = no.positionInRoot.x to no.positionInRoot.x + no.size.width
+            if (!rolavel && no.size.width > 0 && (limites.first < -1f || limites.second > largura + 1f)) {
+                problemas += "$nome: elemento fora da tela em ${limites.first.toInt()}..${limites.second.toInt()} de ${largura.toInt()}"
+            }
+            val rola = rolavel || no.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
+            no.children.forEach { visitar(it, rola) }
+        }
+        visitar(compose.semanticsOwner.unmergedRootSemanticsNode, false)
+    }
+
+    private fun View.comFilhas(): List<View> =
+        listOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).comFilhas() } } ?: emptyList())
 
     @Composable
     private fun Inicio(gps: Boolean = true) = InicioIdosoConteudo("Maria Aparecida", lembretes, 320, gps, agora, {}, {}, {})
