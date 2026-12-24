@@ -213,3 +213,15 @@ emergencias/{idosoId}/atendentes/{uid}/
 Cada conta só grava a si mesma em `atendentes`. "Estou atendendo" não encerra o alerta: só "Encerrar" ou o próprio idoso fazem isso.
 
 Quando o idoso desliga "Mostrar para quem me acompanha", `localizacoes/{idosoId}` é apagado. O pedido de ajuda continua enviando a posição.
+
+## Campos das melhorias de rotina
+
+```text
+usuarios/{idosoId}/esquecimentos/{id}/   # automático: {lembreteId}_{yyyy-MM-dd}
+├── tipo, texto, em, por
+└── automatico
+usuarios/{idosoId}/area/
+├── latitude, longitude
+└── raio                                 # metros
+usuarios/{idosoId}/lembretes/{id}/alteradoEm
+```

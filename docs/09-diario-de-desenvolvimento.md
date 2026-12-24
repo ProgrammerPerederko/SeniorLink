@@ -109,3 +109,10 @@ Foram atualizados:
 - testes desenham as telas e acusam texto cortado, inclusive em 360 dp com letra extra.
 
 Pendente: teste em aparelho físico.
+
+## 23/12/2026 — Melhorias de segurança e rotina
+
+- issues tratadas: #10, #18, #22, #23, #25, #27 e #28;
+- o app do idoso passa a funcionar em segundo plano;
+- o alarme de emergência não para mais sozinho depois de 1 minuto;
+- pendente: teste em aparelho físico de alarme, esquecimento, área e ficha bloqueada.

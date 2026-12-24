@@ -10,8 +10,8 @@
 - [ ] Registrar no PR a evidência de build/teste aprovado
 - [ ] Testes automatizados dos fluxos críticos
 - [ ] Testes no dispositivo físico dos fluxos de localização e emergência
-- [ ] Atualizar alarmes no celular do idoso sem precisar abrir o aplicativo
-- [ ] Enviar a localização com o aplicativo do idoso fechado
+- [x] Atualizar alarmes no celular do idoso sem precisar abrir o aplicativo
+- [x] Enviar a localização com o aplicativo do idoso fechado
 - [x] Edição completa de lembretes
 - [x] Repetição configurável dos lembretes
 
