@@ -1,67 +1,58 @@
-
 package com.seniorlink.app.ui.theme
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.seniorlink.app.model.SeniorLinkPrefs
 
-private val LightColorScheme = lightColorScheme(
-    primary = SeniorNavy,
-    onPrimary = SeniorWhite,
+private val LocalPaleta = staticCompositionLocalOf { PaletaPadrao }
 
-    secondary = SeniorTeal,
-    onSecondary = SeniorWhite,
+/** Acesso curto à paleta atual: `Cores.atual.acao`. */
+object Cores {
+    val atual: Paleta
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPaleta.current
+}
 
-    tertiary = SeniorMint,
-    onTertiary = SeniorNavy,
-
-    background = SeniorBackground,
-    onBackground = SeniorText,
-
-    surface = SeniorWhite,
-    onSurface = SeniorText,
-
-    error = SeniorEmergency,
-    onError = SeniorWhite
-)
-
-private val DarkColorScheme = darkColorScheme(
-    primary = SeniorTeal,
-    onPrimary = SeniorNavy,
-
-    secondary = SeniorMint,
-    onSecondary = SeniorNavy,
-
-    tertiary = SeniorNavy,
-    onTertiary = SeniorWhite,
-
-    background = SeniorNavy,
-    onBackground = SeniorWhite,
-
-    surface = Color(0xFF102F43),
-    onSurface = SeniorWhite,
-
-    error = SeniorEmergency,
-    onError = SeniorWhite
-)
-
+/**
+ * Tema do aplicativo. O tamanho de letra escolhido em Ajustes é somado ao do sistema
+ * por meio da densidade, então nenhuma tela precisa multiplicar tamanhos na mão.
+ */
 @Composable
 fun SeniorLinkTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    altoContraste: Boolean = SeniorLinkPrefs.altoContraste,
+    escalaFonte: Float = SeniorLinkPrefs.escalaFonte,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) {
-        DarkColorScheme
+    val paleta = if (altoContraste) PaletaAltoContraste else PaletaPadrao
+    val esquema = if (altoContraste) {
+        darkColorScheme(
+            primary = paleta.acao, onPrimary = paleta.sobreAcao,
+            background = paleta.fundo, onBackground = paleta.texto,
+            surface = paleta.superficie, onSurface = paleta.texto,
+            error = paleta.alerta, onError = paleta.sobreAlerta
+        )
     } else {
-        LightColorScheme
+        lightColorScheme(
+            primary = paleta.acao, onPrimary = paleta.sobreAcao,
+            background = paleta.fundo, onBackground = paleta.texto,
+            surface = paleta.superficie, onSurface = paleta.texto,
+            error = paleta.alerta, onError = paleta.sobreAlerta
+        )
     }
+    val densidade = LocalDensity.current
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalPaleta provides paleta,
+        LocalDensity provides Density(densidade.density, densidade.fontScale * escalaFonte)
+    ) {
+        MaterialTheme(colorScheme = esquema, typography = Typography, content = content)
+    }
 }
