@@ -158,6 +158,10 @@ Use dois ou três celulares. Antes, publique `database.rules.json`. Avise a fam�
 | 19 | Idoso | Fazer uma lição e responder "Recebi algo estranho" | Passos avançam; a resposta "Sim" avisa que parece golpe |
 | 20 | Responsável e cuidador | Ler uma etapa do Guia, fechar e abrir o app | Etapa continua concluída |
 | 21 | Todos | Usar o "voltar" do Android em cada tela | Volta uma tela por vez, sem fechar o app de surpresa |
+| 22 | Idoso e responsável | Arrastar o mapa e esperar 30 segundos | A tela não rola junto, o mapa não volta sozinho; "Voltar ao ponto" recentraliza |
+| 23 | Idoso | Ficar parado 2 minutos com o mapa aberto | O ponto não pula |
+| 24 | Idoso | Desligar o GPS e abrir "Onde estou" | Aparece "Ligar o GPS" |
+| 25 | Responsável | Abrir uma ficha antiga, tocar em Editar e salvar sem mudar nada | Remédios e doses continuam iguais |
 
 Repita os passos 2, 5, 6 e 12 com letra Extra e alto contraste. Anote modelo do celular, versão do Android e resultado.
 

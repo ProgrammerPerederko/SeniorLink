@@ -95,6 +95,13 @@ Correções relevantes desta revisão:
 - **Controles**: mudam o que aparece no app do idoso; não são uma barreira de segurança no banco.
 - **Histórico**: guarda o que foi confirmado a partir desta versão; a tela mostra os últimos 14 dias.
 
+## Mapa, jogos e ficha
+
+- **Mapa**: leituras imprecisas ou antigas são descartadas (`location/FiltroDePosicao.kt`); arrastar o mapa não rola a tela e o ponto só recentraliza com "Voltar ao ponto". Sem `MAPS_API_KEY` em `secrets.properties`, a tela avisa em vez de ficar cinza.
+- **Ficha**: idade, sangue, condições, remédios e alergias são escolhidos em listas (`data/OpcoesDaFicha.kt`). O banco continua guardando texto.
+- **Jogos**: rodadas de 6 perguntas sorteadas, níveis na memória, dicas e resultado no fim.
+- **Animações** (`ui/components/Movimento.kt`): curtas; seguem a opção "Remover animações" do Android.
+
 ## Segundo plano
 
 - **Celular do idoso** (`CompanhiaService`): recebe lembretes da família, envia a localização a cada 2 minutos e mostra a ficha na tela bloqueada, se ligada. Começa quando o app é aberto.

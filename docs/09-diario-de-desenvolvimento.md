@@ -123,3 +123,11 @@ Pendente: teste em aparelho físico.
 - queda, voz, paciência, documentos, golpes, controles, histórico e guia com progresso;
 - regras novas para documentos: é preciso publicar `database.rules.json`;
 - pendente: teste em aparelho físico, principalmente da percepção de quedas.
+
+## 24/12/2026 — Mapa, jogos, ficha e animações
+
+- mapa: o ponto pulava porque duas partes do app enviavam posições com precisões diferentes; uma posição antiga também era publicada como atual;
+- jogos: mais conteúdo, rodadas com resultado, níveis, dicas e cartas maiores na paciência;
+- ficha: opções para selecionar, botão de salvar fixo e tela de consulta separada da edição;
+- mensagens mais claras quando o acesso do idoso falha;
+- pendente: conferir o mapa em aparelho físico.
