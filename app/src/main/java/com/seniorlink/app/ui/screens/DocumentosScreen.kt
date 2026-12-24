@@ -122,7 +122,9 @@ private fun NovoDocumento(idosoId: String, quem: String, onFechar: () -> Unit) {
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { tirou ->
-        if (tirou) foto?.let { ler(Uri.parse(it), true) }
+        val uri = foto?.let(Uri::parse)
+        if (uri != null && tirou) ler(uri, true)
+        else if (uri != null) runCatching { context.contentResolver.delete(uri, null, null) }
     }
     val arquivo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> ler(uri, false) } }
 

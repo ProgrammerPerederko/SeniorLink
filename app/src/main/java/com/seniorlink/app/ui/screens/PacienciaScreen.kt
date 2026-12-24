@@ -107,7 +107,7 @@ private fun Carta(carta: CartaBaralho, altura: Dp, onClick: (() -> Unit)?) {
             .semantics { contentDescription = carta.nome }.padding(horizontal = 2.dp, vertical = 3.dp),
         contentAlignment = Alignment.TopCenter
     ) {
-        Texto(carta.rotulo + carta.simbolo + "\uFE0E", tamanho = tamanhoLimitado(17f), cor = if (carta.vermelha) Color(0xFFB83232) else Color(0xFF0A1418), negrito = true, maxLinhas = 1)
+        Texto(carta.rotulo + carta.simbolo + "\uFE0E", tamanho = tamanhoLimitado(if (carta.valor == 10) 14f else 17f, 1f), cor = if (carta.vermelha) Color(0xFFB83232) else Color(0xFF0A1418), negrito = true, maxLinhas = 1)
     }
 }
 
