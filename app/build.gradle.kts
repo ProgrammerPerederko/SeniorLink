@@ -46,6 +46,7 @@ android {
     // Os testes de tela desenham os componentes reais, com fonte e ícones do app.
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
     }
 }
 

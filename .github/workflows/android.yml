@@ -80,9 +80,6 @@ jobs:
       - name: Compilar APK de debug
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Conferir manifesto
-        run: grep -rh -A1 "geo.API_KEY" app/build/intermediates/merged_manifest/debug | head -4
-
       - name: Executar testes unitarios
         run: ./gradlew testDebugUnitTest --stacktrace
 
