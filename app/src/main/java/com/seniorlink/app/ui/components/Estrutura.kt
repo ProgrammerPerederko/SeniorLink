@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,9 +23,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -113,9 +118,11 @@ fun CartaoLembrete(
     val c = Cores.atual
     val feito = lembrete.concluido
     val forma = RoundedCornerShape(20.dp)
+    val fundo by animateColorAsState(if (feito) c.menta else c.superficie, label = "feito")
+    val marca by animateFloatAsState(if (feito) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "marca")
     Row(
         Modifier.padding(bottom = 10.dp).fillMaxWidth().heightIn(min = 100.dp).clip(forma)
-            .background(if (feito) c.menta else c.superficie)
+            .background(fundo)
             .border(1.5.dp, if (feito) c.menta else c.linha, forma)
             .then(if (onEditar != null) Modifier.clickable(role = Role.Button, onClickLabel = "Editar lembrete", onClick = onEditar) else Modifier)
             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
@@ -143,7 +150,7 @@ fun CartaoLembrete(
                         .border(2.5.dp, if (feito) c.acao else c.bordaCampo, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (feito) Icone(R.drawable.il_check, tamanho = 26.dp, cor = c.sobreAcao, descricao = "Feito")
+                    if (feito) Icone(R.drawable.il_check, Modifier.scale(marca), 26.dp, cor = c.sobreAcao, descricao = "Feito")
                 }
             }
         }

@@ -42,6 +42,7 @@ import com.seniorlink.app.ui.components.BarraAjuda
 import com.seniorlink.app.ui.screens.*
 import com.seniorlink.app.ui.theme.Cores
 import com.seniorlink.app.ui.theme.SeniorLinkTheme
+import com.seniorlink.app.util.Rodada
 import java.io.File
 import java.util.Calendar
 import org.junit.After
@@ -183,7 +184,10 @@ class ImagensDasTelasTest {
             PedidoEnviadoConteudo(EstadoEmergencia(true, atendentes = mapOf("r" to "Ana")), false, membros.take(2), contatos[0], false, {}, {}, {})
         }
         salvar("2-11-contatos") { ContatosConteudo("Para quem ligar?", contatos, null, {}, {}, {}, {}, ajuda) }
-        salvar("2-14-perfil") { PerfilConteudo(maria, {}, {}) }
+        salvar("2-14-perfil") { PerfilConteudo(maria, {}) {} }
+        salvar("2-15-editar-ficha") { FormularioFicha(maria, "Editar perfil", null, true, {}, {}) }
+        salvar("2-20-intruso") { JogoIntruso({}, {}) }
+        salvar("2-25-fim-da-rodada") { FimDaRodada(Rodada(6, numero = 6, dePrimeira = 4, estrelas = 200), {}, {}) }
         salvar("2-16-licao") { LicaoConteudo(licoes[1], 1, {}, {}, {}) }
         salvar("2-17-jogos") { MenuDeJogos(listOf(JogadorRanking("Helena", 480), JogadorRanking("Você", 320, true)), {}, {}, {}, ajuda) }
         salvar("2-18-memoria") { JogoDaMemoria({}, {}) }

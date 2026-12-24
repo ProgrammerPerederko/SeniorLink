@@ -22,10 +22,14 @@ import kotlin.random.Random
 internal const val LADO = 8
 
 private val temas = listOf(
-    "Na cozinha" to listOf("PANELA", "COPO", "FOGAO", "PRATO"),
+    "Na cozinha" to listOf("PANELA", "COPO", "GARFO", "PRATO"),
     "No jardim" to listOf("FLOR", "ROSA", "TERRA", "FOLHA"),
     "Na família" to listOf("NETO", "FILHA", "TIO", "PRIMA"),
-    "Na feira" to listOf("BANANA", "UVA", "ALFACE", "LIMAO")
+    "Na feira" to listOf("BANANA", "UVA", "ALFACE", "TOMATE"),
+    "No quarto" to listOf("CAMA", "COBERTA", "ABAJUR", "GAVETA"),
+    "Os bichos" to listOf("GATO", "CAVALO", "PATO", "TATU"),
+    "Na praia" to listOf("AREIA", "ONDA", "CONCHA", "BARCO"),
+    "Na festa" to listOf("BOLO", "CONVITE", "VELA", "AMIGOS")
 )
 
 /** Grade de [LADO] x [LADO]; [posicoes] guarda as casas de cada palavra, da primeira à última letra. */
@@ -63,7 +67,8 @@ internal fun Grade.palavraEntre(a: Int, b: Int): String? =
 internal fun JogoCacaPalavras(onSair: () -> Unit, onPontos: (Int) -> Unit, semente: Int? = null) {
     val c = Cores.atual
     var rodada by remember { mutableIntStateOf(0) }
-    val (tema, palavras) = temas[rodada % temas.size]
+    val ordem = remember { if (semente == null) temas.shuffled() else temas }
+    val (tema, palavras) = ordem[rodada % ordem.size]
     val grade = remember(rodada) { montarGrade(palavras, semente?.let { Random(it) } ?: Random.Default) }
     var achadas by remember(rodada) { mutableStateOf(setOf<String>()) }
     var primeira by remember(rodada) { mutableStateOf<Int?>(null) }
@@ -105,8 +110,15 @@ internal fun JogoCacaPalavras(onSair: () -> Unit, onPontos: (Int) -> Unit, semen
         }
         Spacer(Modifier.height(14.dp))
         if (venceu) {
-            Aviso("Parabéns! Você achou todas e ganhou 80 estrelas.", R.drawable.il_star, atencao = true)
+            Box(Modifier.surgir()) { Aviso("Parabéns! Você achou todas e ganhou 80 estrelas.", R.drawable.il_star, atencao = true) }
         } else if (errou) Aviso("Não formou uma palavra da lista. Tente de novo.")
+        if (!venceu) {
+            Botao("Mostrar onde começa", {
+                errou = false
+                primeira = palavras.firstOrNull { it !in achadas }?.let { grade.posicoes.getValue(it).first() }
+            }, tipo = TipoBotao.Secundario, icone = R.drawable.il_lightbulb)
+            Spacer(Modifier.height(12.dp))
+        }
         Botao(if (venceu) "Próximo jogo" else "Trocar de jogo", { rodada++ }, tipo = if (venceu) TipoBotao.Principal else TipoBotao.Secundario, altura = 64.dp)
     }
 }

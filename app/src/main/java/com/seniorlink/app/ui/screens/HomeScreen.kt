@@ -8,9 +8,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -255,12 +257,13 @@ private fun CartaoDestaque(lembrete: Lembrete?, temHoje: Boolean, agora: Long, o
 }
 
 @Composable
-private fun Atalho(titulo: String, apoio: String, @DrawableRes icone: Int, modifier: Modifier, onClick: () -> Unit) {
+internal fun Atalho(titulo: String, apoio: String, @DrawableRes icone: Int, modifier: Modifier, onClick: () -> Unit) {
     val c = Cores.atual
     val forma = RoundedCornerShape(22.dp)
+    val toque = remember { MutableInteractionSource() }
     Column(
-        modifier.fillMaxHeight().heightIn(min = 136.dp).clip(forma).background(c.superficie).border(1.5.dp, c.linha, forma)
-            .clickable(role = Role.Button, onClick = onClick).padding(16.dp)
+        modifier.fillMaxHeight().heightIn(min = 136.dp).afundaAoTocar(toque).clip(forma).background(c.superficie).border(1.5.dp, c.linha, forma)
+            .clickable(toque, LocalIndication.current, role = Role.Button, onClick = onClick).padding(16.dp)
     ) {
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.menta), contentAlignment = Alignment.Center) {
             Icone(icone, tamanho = 28.dp, cor = c.acao)
