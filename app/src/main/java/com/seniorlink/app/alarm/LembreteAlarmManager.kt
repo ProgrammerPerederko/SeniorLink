@@ -15,7 +15,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import com.seniorlink.app.R
 import com.seniorlink.app.data.Lembrete
+import com.seniorlink.app.data.Papel
 import com.seniorlink.app.data.Repeticao
+import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.services.CompanhiaService
+import com.seniorlink.app.services.iniciarMonitoramentoDeEmergencias
+import com.google.firebase.auth.FirebaseAuth
 import java.util.Calendar
 import java.util.TimeZone
 import org.json.JSONException
@@ -293,6 +298,11 @@ class ReagendarLembretesReceiver : BroadcastReceiver() {
             intent.action == "android.intent.action.MY_PACKAGE_REPLACED"
         ) {
             LembreteScheduler.reagendarSalvos(context)
+            if (FirebaseAuth.getInstance().currentUser == null) return
+            when (Sessao.papel(context)) {
+                Papel.IDOSO -> CompanhiaService.iniciar(context, appAberto = false)
+                Papel.RESPONSAVEL, Papel.CUIDADOR -> runCatching { iniciarMonitoramentoDeEmergencias(context) }
+            }
         }
     }
 }

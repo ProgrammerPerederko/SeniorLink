@@ -22,8 +22,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import com.seniorlink.app.R
 import com.seniorlink.app.alarm.AlarmeConteudo
 import com.seniorlink.app.alarm.AlarmeEmergenciaConteudo
+import com.seniorlink.app.alarm.FichaEmergenciaConteudo
+import com.seniorlink.app.data.AreaSegura
 import com.seniorlink.app.data.Contato
 import com.seniorlink.app.data.EstadoEmergencia
+import com.seniorlink.app.data.Esquecimento
 import com.seniorlink.app.data.Lembrete
 import com.seniorlink.app.data.Membro
 import com.seniorlink.app.data.PerfilIdosoVinculado
@@ -172,7 +175,7 @@ class ImagensDasTelasTest {
         salvar("2-7-alarme") { AlarmeConteudo(lembretes[1], {}, {}) }
         salvar("2-8-ajuda") { PedirAjudaConteudo(membros.take(2), false, contatos[0], {}, {}, {}) }
         salvar("2-10-enviado") {
-            PedidoEnviadoConteudo(EstadoEmergencia(true, atendentes = mapOf("r" to "Ana")), false, membros.take(2), contatos[0], {}, {}, {})
+            PedidoEnviadoConteudo(EstadoEmergencia(true, atendentes = mapOf("r" to "Ana")), false, membros.take(2), contatos[0], false, {}, {}, {})
         }
         salvar("2-11-contatos") { ContatosConteudo("Para quem ligar?", contatos, null, {}, {}, {}, {}, ajuda) }
         salvar("2-14-perfil") { PerfilConteudo(maria, {}, {}) }
@@ -182,6 +185,8 @@ class ImagensDasTelasTest {
         salvar("2-19-ditados") { JogoDitados({}, {}, true) }
         salvar("2-21-palavras") { JogoDePalavras({}, {}) }
         salvar("2-22-contas") { JogoDeContas({}, {}) }
+        salvar("2-23-caca-palavras") { JogoCacaPalavras({}, {}, semente = 7) }
+        salvar("2-27-ficha-bloqueio") { FichaEmergenciaConteudo(maria, contatos, {}, {}) }
         salvar("2-24-ajustes") { ConfiguracoesScreen({}, {}, {}, {}, {}) }
     }
 
@@ -199,11 +204,18 @@ class ImagensDasTelasTest {
         salvar("3-7-mapa") { MapaDoIdosoConteudo(maria.nome, posicao, "Rua das Acácias, 120", agora, {}, {}, abas(2)) }
         salvar("3-8-sem-sinal") { MapaDoIdosoConteudo(maria.nome, posicao.copy(timestamp = agora - 7_200_000), null, agora, {}, {}, abas(2)) }
         salvar("3-10-acessos") { AcessosConteudo(maria, membros, false, {}, {}, abas(4)) }
-        salvar("3-13-alarme") { AlarmeEmergenciaConteudo("Maria", "Rua das Acácias, 120", -23.5, -46.5, {}, {}) }
+        salvar("3-13-alarme") { AlarmeEmergenciaConteudo("Maria", "Rua das Acácias, 120", -23.5, -46.5, "Júlia", true, {}, {}, {}, {}) }
         salvar("3-14-guia") { GuiaScreen("Guia do responsável", {}) }
+        val esquecidos = listOf(
+            Esquecimento("1", "Remédio", "Losartana 50mg, das 08:00", agora, automatico = true),
+            Esquecimento("2", "Refeição", "Não almoçou", agora - 70_000_000, "Júlia")
+        )
+        salvar("3-15-esquecimentos") { EsquecimentosConteudo("Maria", esquecidos, agora, {}, {}, {}) }
+        salvar("3-16-anotar") { AnotarEsquecimentoConteudo({}, { _, _ -> }) }
+        salvar("3-17-area") { AreaSeguraConteudo("Maria", AreaSegura(-23.5, -46.5, 2000), posicao, "Rua das Acácias, 120", null, {}, {}) }
         salvar("4-1-vincular") { VincularIdosoConteudo("Júlia", false, null, {}, {}) }
         salvar("4-2-cuidador") {
-            InicioCuidadorConteudo("Júlia", maria, posicao, "Rua das Acácias, 120", lembretes, agora, {}, {}, {}, {}, {}, { BarraAbas(abasCuidador, 0) {} })
+            InicioCuidadorConteudo("Júlia", maria, posicao, "Rua das Acácias, 120", lembretes, agora, {}, {}, {}, {}, {}, {}, { BarraAbas(abasCuidador, 0) {} })
         }
         salvar("4-4-emergencia") { EmergenciaCuidadorConteudo(maria, EstadoEmergencia(), contatos, {}, {}, {}, {}, {}) }
     }

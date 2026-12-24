@@ -49,7 +49,9 @@ data class Lembrete(
     val dias: String = "",
     val data: String = "",
     /** Ler o lembrete em voz alta quando o alarme tocar. */
-    val falar: Boolean = true
+    val falar: Boolean = true,
+    /** Última criação ou edição; um horário anterior a isso não conta como esquecido. */
+    val alteradoEm: Long = 0L
 )
 
 data class Contato(
@@ -72,7 +74,8 @@ data class PerfilIdosoVinculado(
     val alergias: String = "",
     val medicamentos: String = "",
     val endereco: String = "",
-    val cadastroCompleto: Boolean = false
+    val cadastroCompleto: Boolean = false,
+    val area: AreaSegura? = null
 )
 
 /** Pessoa ou aparelho com acesso aos dados de um idoso. */
@@ -460,7 +463,8 @@ class SeniorLinkRepository {
             alergias = doc.child("alergias").getValue(String::class.java) ?: "",
             medicamentos = doc.child("medicamentos").getValue(String::class.java) ?: "",
             endereco = doc.child("endereco").getValue(String::class.java) ?: "",
-            cadastroCompleto = doc.child("cadastroCompleto").getValue(Boolean::class.java) ?: false
+            cadastroCompleto = doc.child("cadastroCompleto").getValue(Boolean::class.java) ?: false,
+            area = lerArea(doc.child("area"))
         )
     }
 
@@ -540,7 +544,8 @@ class SeniorLinkRepository {
             "repeticao" to lembrete.repeticao,
             "dias" to lembrete.dias,
             "data" to lembrete.data,
-            "falar" to lembrete.falar
+            "falar" to lembrete.falar,
+            "alteradoEm" to System.currentTimeMillis()
         )
         val lista = refIdoso(idosoId).child("lembretes")
         if (lembrete.id.isBlank()) {
@@ -563,9 +568,73 @@ class SeniorLinkRepository {
         ).await()
     }
 
+    /** Lembrete como está no banco, sem descartar o "feito" de outro dia; null se foi apagado. */
+    suspend fun lerLembrete(idosoId: String, lembreteId: String): Lembrete? =
+        refIdoso(idosoId).child("lembretes").child(lembreteId).get().await()
+            .getValue(Lembrete::class.java)?.copy(id = lembreteId)
+
     suspend fun excluirLembretePorIdoso(idosoId: String, lembreteId: String) {
         if (idosoId.isBlank() || lembreteId.isBlank()) return
         refIdoso(idosoId).child("lembretes").child(lembreteId).removeValue().await()
+    }
+
+    // ============================================================
+    // ESQUECIMENTOS E ÁREA COMBINADA
+    // ============================================================
+
+    fun observarEsquecimentos(idosoId: String): Flow<List<Esquecimento>> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val ref = refIdoso(idosoId).child("esquecimentos").orderByChild("em").limitToLast(60)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(
+                    snapshot.children.mapNotNull { it.getValue(Esquecimento::class.java)?.copy(id = it.key.orEmpty()) }
+                        .sortedByDescending { it.em }
+                )
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(emptyList())
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    /** Com [Esquecimento.id], vários celulares que notarem o mesmo atraso gravam um registro só. */
+    suspend fun registrarEsquecimento(idosoId: String, registro: Esquecimento) {
+        require(idosoId.isNotBlank() && registro.texto.isNotBlank())
+        val lista = refIdoso(idosoId).child("esquecimentos")
+        val ref = if (registro.id.isBlank()) lista.push() else lista.child(registro.id)
+        ref.setValue(
+            mapOf(
+                "tipo" to registro.tipo, "texto" to registro.texto.trim().take(200), "em" to registro.em,
+                "por" to registro.por.take(60), "automatico" to registro.automatico
+            )
+        ).await()
+    }
+
+    suspend fun excluirEsquecimento(idosoId: String, id: String) {
+        if (idosoId.isBlank() || id.isBlank()) return
+        refIdoso(idosoId).child("esquecimentos").child(id).removeValue().await()
+    }
+
+    /** `null` desliga o aviso de saída da área. */
+    suspend fun salvarArea(idosoId: String, area: AreaSegura?) {
+        require(idosoId.isNotBlank())
+        refIdoso(idosoId).child("area").setValue(
+            area?.let { mapOf("latitude" to it.latitude, "longitude" to it.longitude, "raio" to it.raioMetros) }
+        ).await()
+    }
+
+    private fun lerArea(doc: DataSnapshot): AreaSegura? {
+        val lat = doc.child("latitude").getValue(Double::class.java) ?: return null
+        val lng = doc.child("longitude").getValue(Double::class.java) ?: return null
+        val raio = doc.child("raio").getValue(Int::class.java)?.takeIf { it > 0 } ?: return null
+        return AreaSegura(lat, lng, raio)
     }
 
     // ============================================================

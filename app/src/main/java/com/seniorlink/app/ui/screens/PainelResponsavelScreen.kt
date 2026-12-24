@@ -41,6 +41,7 @@ import com.seniorlink.app.data.PerfilIdosoVinculado
 import com.seniorlink.app.data.Posicao
 import com.seniorlink.app.data.Repeticao
 import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.descreverRaio
 import com.seniorlink.app.data.semSinalRecente
 import com.seniorlink.app.location.enderecoDe
 import com.seniorlink.app.location.estaPertoDeCasa
@@ -119,6 +120,10 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
             editarNome = false, onVoltar = { tela = "abas" }, onConcluido = { tela = "abas" }
         )
 
+        tela == "esquecimentos" && idoso != null -> EsquecimentosScreen(idoso, viewModel.nomeDaConta) { tela = "abas" }
+
+        tela == "area" && idoso != null -> AreaSeguraScreen(idoso) { tela = "abas" }
+
         tela == "guia" -> GuiaScreen("Guia do responsável", onVoltar = { tela = "abas" })
 
         idoso == null && (!carregou || idosos.isNotEmpty()) -> Tela { Texto("Carregando…", cor = Cores.atual.textoSuave) }
@@ -129,7 +134,12 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
             "Agenda de ${idoso.nome.substringBefore(" ")}", quemMarca = viewModel.nomeDaConta, idosoId = idoso.id, mostrarSemana = true, rodape = rodape
         )
 
-        aba == 2 -> MapaDoIdosoScreen(idoso.id, idoso.nome, idoso.telefone, rodape)
+        aba == 2 -> MapaDoIdosoScreen(idoso.id, idoso.nome, idoso.telefone, rodape) {
+            Linha(
+                "Avisar se sair da área", idoso.area?.let { "Ligado, até ${descreverRaio(it.raioMetros)}" } ?: "Desligado",
+                R.drawable.il_bell, onClick = { tela = "area" }
+            )
+        }
 
         aba == 3 -> ContatosScreen(
             "Contatos de ${idoso.nome.substringBefore(" ")}", idosoId = idoso.id,
@@ -168,6 +178,7 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
                     agenda = { aba = 1 },
                     ficha = { tela = "ficha" },
                     guia = { tela = "guia" },
+                    esquecimentos = { tela = "esquecimentos" },
                     ligar = { ligarPara(context, it) },
                     atender = { repositorio.atenderEmergencia(it) },
                     rota = { alerta?.let { a -> if (a.latitude != null && a.longitude != null) abrirRota(context, a.latitude, a.longitude) } },
@@ -198,6 +209,7 @@ internal class AcoesInicio(
     val agenda: () -> Unit = {},
     val ficha: () -> Unit = {},
     val guia: () -> Unit = {},
+    val esquecimentos: () -> Unit = {},
     val ligar: (String) -> Unit = {},
     val atender: (String) -> Unit = {},
     val rota: () -> Unit = {},
@@ -315,6 +327,7 @@ internal fun InicioResponsavelConteudo(
         }
         Spacer(Modifier.height(12.dp))
         Linha("Ficha de saúde", "Remédios, alergias e endereço", R.drawable.il_heart_pulse, onClick = acoes.ficha)
+        Linha("Esquecimentos", "O que ficou sem confirmação", R.drawable.il_clock, onClick = acoes.esquecimentos)
         Linha("Guia do responsável", "Como acompanhar com segurança", R.drawable.il_graduation_cap, onClick = acoes.guia)
     }
 }
@@ -355,6 +368,8 @@ internal fun CartaoLocalizacao(posicao: Posicao?, endereco: String?, pertoDeCasa
 @Composable
 private fun CartaoEmergencia(idoso: PerfilIdosoVinculado, alerta: EstadoEmergencia, endereco: String?, agora: Long, acoes: AcoesInicio) {
     val primeiroNome = idoso.nome.substringBefore(" ")
+    var confirmar by remember { mutableStateOf(false) }
+    if (confirmar) ConfirmarEncerramento("Encerrar o alerta?", "Encerre só se $primeiroNome já estiver em segurança.", "Encerrar alerta", { confirmar = false }) { acoes.encerrar(idoso.id) }
     Cartao(fundo = Color(0xFFB83232), borda = null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icone(R.drawable.il_siren, tamanho = 34.dp, cor = Color.White)
@@ -375,7 +390,7 @@ private fun CartaoEmergencia(idoso: PerfilIdosoVinculado, alerta: EstadoEmergenc
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Botao("Como chegar", acoes.rota, Modifier.weight(1f), TipoBotao.ContornoClaro, altura = 56.dp, tamanho = 18.sp, habilitado = alerta.latitude != null)
-            Botao("Encerrar", { acoes.encerrar(idoso.id) }, Modifier.weight(1f), TipoBotao.ContornoClaro, altura = 56.dp, tamanho = 18.sp)
+            Botao("Encerrar", { confirmar = true }, Modifier.weight(1f), TipoBotao.ContornoClaro, altura = 56.dp, tamanho = 18.sp)
         }
     }
 }

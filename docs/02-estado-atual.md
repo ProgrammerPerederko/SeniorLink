@@ -87,10 +87,16 @@ Correções relevantes desta revisão:
 - preferências locais persistidas;
 - documentação do Firebase consolidada.
 
+## Segundo plano
+
+- **Celular do idoso** (`CompanhiaService`): recebe lembretes da família, envia a localização a cada 2 minutos e mostra a ficha na tela bloqueada, se ligada. Começa quando o app é aberto.
+- **Celular de quem acompanha** (`AlertaBackgroundService`): pedidos de ajuda, lembretes sem confirmação em 30 minutos e saída da área combinada.
+
 ## Limites conhecidos
 
-- os alarmes do celular do idoso são atualizados quando ele abre o aplicativo; um lembrete criado pela família antes disso ainda não toca;
-- a localização é enviada com o aplicativo do idoso aberto.
+- depois de reiniciar o celular do idoso, os lembretes voltam sozinhos, mas a localização só volta quando ele abre o app;
+- fabricantes com economia de bateria agressiva podem parar os serviços; liberar o app nas opções de bateria;
+- não há servidor próprio: os avisos dependem de o celular de quem acompanha estar ligado e com internet.
 
 ## Pendências
 
