@@ -69,6 +69,7 @@ class CompanhiaService : Service() {
     }
 
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val vigia by lazy { VigiaDeQueda(this, escopo) }
     private var idosoId = ""
     private var localizacao: LocationRepository? = null
     private var perfil: PerfilIdosoVinculado? = null
@@ -86,6 +87,11 @@ class CompanhiaService : Service() {
         if (comLocalizacao && localizacao == null) {
             localizacao = LocationRepository(this, alvo, Priority.PRIORITY_BALANCED_POWER_ACCURACY, INTERVALO_MS).also { it.iniciarAtualizacao { } }
         }
+        when (intent?.action) {
+            VigiaDeQueda.ACAO_ESTOU_BEM -> vigia.estouBem()
+            VigiaDeQueda.ACAO_AJUDA -> vigia.avisarFamilia()
+        }
+        if (Sessao.detectaQueda(this)) vigia.ligar() else vigia.desligar()
         if (idosoId.isBlank()) {
             idosoId = alvo
             observar(alvo)
@@ -167,6 +173,7 @@ class CompanhiaService : Service() {
 
     override fun onDestroy() {
         localizacao?.pararAtualizacao()
+        vigia.desligar()
         escopo.cancel()
         super.onDestroy()
     }

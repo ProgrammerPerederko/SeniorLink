@@ -1,7 +1,10 @@
 package com.seniorlink.app.ui.screens
 
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -29,9 +32,11 @@ fun ConfiguracoesScreen(
     onSair: () -> Unit,
     onPerfil: (() -> Unit)? = null,
     onContatos: (() -> Unit)? = null,
-    onLocalizacao: (() -> Unit)? = null
+    onLocalizacao: (() -> Unit)? = null,
+    onDocumentos: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    var explicarQueda by remember { mutableStateOf(false) }
     var sobre by remember { mutableStateOf(false) }
     var confirmarSaida by remember { mutableStateOf(false) }
 
@@ -63,6 +68,20 @@ fun ConfiguracoesScreen(
                 CompanhiaService.iniciar(context)
             }
         }
+        if (onPerfil != null) {
+            var queda by remember { mutableStateOf(Sessao.detectaQueda(context)) }
+            LinhaChave("Perceber quedas", if (queda) "Pergunta se você está bem antes de avisar" else "Avisa a família se você cair", R.drawable.il_shield_alert, queda) { ligar ->
+                val temSensor = context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+                if (ligar && !temSensor) {
+                    Toast.makeText(context, "Este celular não tem o sensor necessário.", Toast.LENGTH_LONG).show()
+                } else {
+                    queda = ligar
+                    Sessao.definirDeteccaoDeQueda(context, ligar)
+                    CompanhiaService.iniciar(context)
+                    explicarQueda = ligar
+                }
+            }
+        }
         // As notificações são controladas pelo Android; uma chave aqui daria uma falsa impressão.
         Linha("Notificações", "Abrir as opções do celular", R.drawable.il_bell, onClick = {
             val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -77,12 +96,24 @@ fun ConfiguracoesScreen(
         Secao(if (onPerfil != null) "Minha conta" else "Conta")
         onPerfil?.let { Linha("Meu perfil", icone = R.drawable.il_user, onClick = it) }
         onContatos?.let { Linha("Contatos de confiança", icone = R.drawable.il_phone, onClick = it) }
+        onDocumentos?.let { Linha("Documentos e exames", icone = R.drawable.il_file_text, onClick = it) }
         onLocalizacao?.let { Linha("Minha localização", icone = R.drawable.il_map_pin, onClick = it) }
         Linha("Sobre o SeniorLink", icone = R.drawable.il_info, onClick = { sobre = true })
         Spacer(Modifier.height(6.dp))
         Botao("Sair da conta", { confirmarSaida = true }, tipo = TipoBotao.Remover, icone = R.drawable.il_log_out)
     }
 
+    if (explicarQueda) {
+        Painel("Perceber quedas", { explicarQueda = false }) {
+            Texto(
+                "Leve o celular no bolso ou na cintura. Depois de um impacto forte, ele toca e pergunta se você está bem. Sem resposta em 45 segundos, avisa a família.",
+                tamanho = 20.sp
+            )
+            Spacer(Modifier.height(14.dp))
+            Aviso("É uma ajuda, não um equipamento médico: pode não perceber uma queda ou tocar sem motivo. Também gasta mais bateria.", R.drawable.il_triangle_alert, atencao = true)
+            Botao("Entendi", { explicarQueda = false }, altura = 64.dp)
+        }
+    }
     if (sobre) {
         Painel("SeniorLink", { sobre = false }) {
             Texto("Cuidado, autonomia e conexão. O SeniorLink ajuda pessoas idosas, familiares e cuidadores a manter a rotina segura e a usar bem o celular.", tamanho = 20.sp)

@@ -75,7 +75,8 @@ data class PerfilIdosoVinculado(
     val medicamentos: String = "",
     val endereco: String = "",
     val cadastroCompleto: Boolean = false,
-    val area: AreaSegura? = null
+    val area: AreaSegura? = null,
+    val controles: Controles = Controles()
 )
 
 /** Pessoa ou aparelho com acesso aos dados de um idoso. */
@@ -94,7 +95,8 @@ data class EstadoEmergencia(
     val longitude: Double? = null,
     val timestamp: Long = 0L,
     /** Quem avisou que está atendendo: uid da conta e nome. */
-    val atendentes: Map<String, String> = emptyMap()
+    val atendentes: Map<String, String> = emptyMap(),
+    val motivo: String = ""
 )
 
 /** Última posição publicada pelo celular do idoso. */
@@ -464,7 +466,14 @@ class SeniorLinkRepository {
             medicamentos = doc.child("medicamentos").getValue(String::class.java) ?: "",
             endereco = doc.child("endereco").getValue(String::class.java) ?: "",
             cadastroCompleto = doc.child("cadastroCompleto").getValue(Boolean::class.java) ?: false,
-            area = lerArea(doc.child("area"))
+            area = lerArea(doc.child("area")),
+            controles = doc.child("controles").let {
+                Controles(
+                    jogos = it.child("jogos").getValue(Boolean::class.java) ?: true,
+                    editarContatos = it.child("editarContatos").getValue(Boolean::class.java) ?: true,
+                    editarLembretes = it.child("editarLembretes").getValue(Boolean::class.java) ?: true
+                )
+            }
         )
     }
 
@@ -555,15 +564,21 @@ class SeniorLinkRepository {
         }
     }
 
-    suspend fun marcarLembrete(idosoId: String, lembreteId: String, feito: Boolean, por: String) {
-        if (idosoId.isBlank() || lembreteId.isBlank()) return
+    /** Marca o lembrete e, na mesma gravação, atualiza o histórico do dia. */
+    suspend fun marcarLembrete(idosoId: String, lembrete: Lembrete, feito: Boolean, por: String) {
+        if (idosoId.isBlank() || lembrete.id.isBlank()) return
+        val raiz = "lembretes/${lembrete.id}"
+        val quem = por.trim().take(60)
         val hora = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
-        refIdoso(idosoId).child("lembretes").child(lembreteId).updateChildren(
+        refIdoso(idosoId).updateChildren(
             mapOf(
-                "concluido" to feito,
-                "concluidoEm" to diaAtual(),
-                "concluidoPor" to if (feito) por.trim().take(60) else "",
-                "concluidoHora" to if (feito) hora else ""
+                "$raiz/concluido" to feito,
+                "$raiz/concluidoEm" to diaAtual(),
+                "$raiz/concluidoPor" to if (feito) quem else "",
+                "$raiz/concluidoHora" to if (feito) hora else "",
+                "historico/${diaAtual()}/${lembrete.id}" to if (!feito) null else mapOf(
+                    "titulo" to lembrete.titulo, "horario" to lembrete.horario, "hora" to hora, "por" to quem
+                )
             )
         ).await()
     }
@@ -576,6 +591,98 @@ class SeniorLinkRepository {
     suspend fun excluirLembretePorIdoso(idosoId: String, lembreteId: String) {
         if (idosoId.isBlank() || lembreteId.isBlank()) return
         refIdoso(idosoId).child("lembretes").child(lembreteId).removeValue().await()
+    }
+
+    // ============================================================
+    // HISTÓRICO, CONTROLES E DOCUMENTOS
+    // ============================================================
+
+    /** Últimos dias com algum cuidado confirmado, do mais recente para o mais antigo. */
+    fun observarHistorico(idosoId: String, dias: Int = 14): Flow<List<DiaDeCuidados>> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val ref = refIdoso(idosoId).child("historico").orderByKey().limitToLast(dias)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(
+                    snapshot.children.map { dia ->
+                        DiaDeCuidados(dia.key.orEmpty(), dia.children.mapNotNull { it.getValue(CuidadoFeito::class.java) }.sortedBy { it.hora })
+                    }.reversed()
+                )
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(emptyList())
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    suspend fun salvarControles(idosoId: String, c: Controles) {
+        require(idosoId.isNotBlank())
+        refIdoso(idosoId).child("controles").setValue(
+            mapOf("jogos" to c.jogos, "editarContatos" to c.editarContatos, "editarLembretes" to c.editarLembretes)
+        ).await()
+    }
+
+    /**
+     * Os documentos ficam fora de `usuarios/{id}` porque a ficha é observada em tempo real:
+     * lá dentro, cada abertura do app baixaria todas as imagens.
+     */
+    fun observarDocumentos(idosoId: String): Flow<List<Documento>?> = callbackFlow {
+        if (idosoId.isBlank()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val ref = db.getReference("documentos").child(idosoId)
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(
+                    snapshot.children.mapNotNull { it.getValue(Documento::class.java)?.copy(id = it.key.orEmpty()) }
+                        .sortedByDescending { it.em }
+                )
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(null)
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    /** [paginas] são imagens JPEG em Base64. O item só entra na lista depois das páginas. */
+    suspend fun salvarDocumento(idosoId: String, documento: Documento, paginas: List<String>) {
+        require(idosoId.isNotBlank() && documento.nome.isNotBlank() && paginas.isNotEmpty())
+        val item = db.getReference("documentos").child(idosoId).push()
+        val id = requireNotNull(item.key)
+        val conteudo = db.getReference("documentos_paginas").child(idosoId).child(id)
+        try {
+            paginas.forEachIndexed { i, pagina -> conteudo.child("p$i").setValue(pagina).await() }
+            item.setValue(
+                mapOf(
+                    "nome" to documento.nome.trim().take(80), "tipo" to documento.tipo, "em" to ServerValue.TIMESTAMP,
+                    "por" to documento.por.take(60), "paginas" to paginas.size
+                )
+            ).await()
+        } catch (e: Exception) {
+            conteudo.removeValue()
+            throw e
+        }
+    }
+
+    suspend fun lerPaginas(idosoId: String, documento: Documento): List<String> {
+        val conteudo = db.getReference("documentos_paginas").child(idosoId).child(documento.id).get().await()
+        return (0 until documento.paginas).mapNotNull { conteudo.child("p$it").getValue(String::class.java) }
+    }
+
+    suspend fun excluirDocumento(idosoId: String, documentoId: String) {
+        if (idosoId.isBlank() || documentoId.isBlank()) return
+        db.getReference("documentos_paginas").child(idosoId).child(documentoId).removeValue().await()
+        db.getReference("documentos").child(idosoId).child(documentoId).removeValue().await()
     }
 
     // ============================================================
@@ -736,6 +843,7 @@ class SeniorLinkRepository {
         nomeIdoso: String,
         latitude: Double?,
         longitude: Double?,
+        motivo: String = "",
         onResultado: (Boolean) -> Unit = {}
     ) {
         if (idosoId.isBlank()) {
@@ -750,6 +858,7 @@ class SeniorLinkRepository {
             "latitude" to latitude,
             "longitude" to longitude,
             "acionadoPor" to usuarioAutenticado(),
+            "motivo" to motivo.ifBlank { null },
             "timestamp" to ServerValue.TIMESTAMP
         )
 
@@ -829,7 +938,8 @@ class SeniorLinkRepository {
             timestamp = snapshot.child("timestamp").getValue(Long::class.java) ?: 0L,
             atendentes = snapshot.child("atendentes").children.associate {
                 it.key.orEmpty() to it.child("nome").getValue(String::class.java).orEmpty()
-            }
+            },
+            motivo = snapshot.child("motivo").getValue(String::class.java).orEmpty()
         )
     }
 }

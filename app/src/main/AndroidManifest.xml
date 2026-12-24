@@ -109,6 +109,28 @@
             android:taskAffinity=""
             android:theme="@style/Theme.SeniorLink" />
 
+        <!-- Pergunta "Você está bem?" depois de uma possível queda -->
+        <activity
+            android:name=".alarm.QuedaActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SeniorLink"
+            android:turnScreenOn="true" />
+
+        <!-- Entrega à câmera um arquivo temporário para a foto do documento -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/arquivos" />
+        </provider>
+
         <!-- Lembretes e localização do idoso com o app fechado -->
         <service
             android:name=".services.CompanhiaService"

@@ -39,13 +39,14 @@ fun ContatosScreen(
     val viewModel: ContatosViewModel = viewModel(key = "contatos_$idAlvo") { ContatosViewModel(idAlvo) }
     val contatos by viewModel.contatos.collectAsState()
     MostrarMensagens(viewModel.mensagens)
+    val podeEditar = idosoId.isNotBlank() || controlesDoAparelho().editarContatos
     var criando by remember { mutableStateOf(false) }
 
     if (criando) {
         BackHandler { criando = false }
         NovoContatoConteudo({ criando = false }) { viewModel.salvar(it) { criando = false } }
     } else {
-        ContatosConteudo(titulo, contatos, fixo, onVoltar, { criando = true }, { ligarPara(context, it) }, viewModel::excluir, rodape)
+        ContatosConteudo(titulo, contatos, fixo, onVoltar, { criando = true }, { ligarPara(context, it) }, viewModel::excluir, rodape, podeEditar)
     }
 }
 
@@ -58,7 +59,8 @@ internal fun ContatosConteudo(
     onNovo: () -> Unit,
     onLigar: (String) -> Unit,
     onExcluir: (Contato) -> Unit,
-    rodape: (@Composable () -> Unit)?
+    rodape: (@Composable () -> Unit)?,
+    podeEditar: Boolean = true
 ) {
     var aberto by remember { mutableStateOf<Contato?>(null) }
     Tela(titulo, onVoltar = onVoltar, rodape = rodape) {
@@ -68,7 +70,7 @@ internal fun ContatosConteudo(
         }
         contatos.orEmpty().forEach { contato -> CartaoContato(contato, { aberto = contato }) { onLigar(contato.telefone) } }
         Spacer(Modifier.height(4.dp))
-        Botao("Adicionar contato", onNovo, tipo = TipoBotao.Secundario, icone = R.drawable.il_plus, altura = 64.dp)
+        if (podeEditar) Botao("Adicionar contato", onNovo, tipo = TipoBotao.Secundario, icone = R.drawable.il_plus, altura = 64.dp)
     }
     aberto?.let { contato ->
         var confirmarExclusao by remember(contato.id) { mutableStateOf(false) }
@@ -76,8 +78,8 @@ internal fun ContatosConteudo(
             Texto(listOf(contato.parentesco, contato.telefone).filter { it.isNotBlank() }.joinToString("\n"), tamanho = 20.sp)
             Spacer(Modifier.height(20.dp))
             Botao("Ligar", { onLigar(contato.telefone) }, icone = R.drawable.il_phone, altura = 68.dp)
-            Spacer(Modifier.height(12.dp))
-            Botao(if (confirmarExclusao) "Toque de novo para excluir" else "Excluir contato", {
+            if (podeEditar) Spacer(Modifier.height(12.dp))
+            if (podeEditar) Botao(if (confirmarExclusao) "Toque de novo para excluir" else "Excluir contato", {
                 if (confirmarExclusao) {
                     aberto = null
                     onExcluir(contato)

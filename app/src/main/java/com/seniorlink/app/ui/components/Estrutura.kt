@@ -108,7 +108,7 @@ fun CartaoLembrete(
     detalhe: String,
     podeMarcar: Boolean,
     onMarcar: () -> Unit,
-    onEditar: () -> Unit
+    onEditar: (() -> Unit)?
 ) {
     val c = Cores.atual
     val feito = lembrete.concluido
@@ -117,7 +117,7 @@ fun CartaoLembrete(
         Modifier.padding(bottom = 10.dp).fillMaxWidth().heightIn(min = 100.dp).clip(forma)
             .background(if (feito) c.menta else c.superficie)
             .border(1.5.dp, if (feito) c.menta else c.linha, forma)
-            .clickable(role = Role.Button, onClickLabel = "Editar lembrete", onClick = onEditar)
+            .then(if (onEditar != null) Modifier.clickable(role = Role.Button, onClickLabel = "Editar lembrete", onClick = onEditar) else Modifier)
             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

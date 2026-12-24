@@ -42,7 +42,7 @@ class EmergenciaViewModel(
             return
         }
         _enviando.value = true
-        repositorio.dispararEmergencia(idosoId, nomeIdoso, latitude, longitude) { sucesso ->
+        repositorio.dispararEmergencia(idosoId, nomeIdoso, latitude, longitude) { sucesso: Boolean ->
             _enviando.value = false
             _mensagens.tryEmit(
                 if (sucesso) "Pedido de ajuda enviado."

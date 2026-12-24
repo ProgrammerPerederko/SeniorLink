@@ -43,6 +43,7 @@ import com.seniorlink.app.data.Repeticao
 import com.seniorlink.app.data.SeniorLinkRepository
 import com.seniorlink.app.data.descreverRaio
 import com.seniorlink.app.data.semSinalRecente
+import com.seniorlink.app.data.tituloDoAlerta
 import com.seniorlink.app.location.enderecoDe
 import com.seniorlink.app.location.estaPertoDeCasa
 import com.seniorlink.app.services.iniciarMonitoramentoDeEmergencias
@@ -124,7 +125,11 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
 
         tela == "area" && idoso != null -> AreaSeguraScreen(idoso) { tela = "abas" }
 
-        tela == "guia" -> GuiaScreen("Guia do responsável", onVoltar = { tela = "abas" })
+        tela == "documentos" && idoso != null -> DocumentosScreen(idoso.id, idoso.nome.substringBefore(" "), viewModel.nomeDaConta) { tela = "abas" }
+
+        tela == "controles" && idoso != null -> ControlesScreen(idoso) { tela = "abas" }
+
+        tela == "guia" -> GuiaScreen("Guia do responsável", Papel.RESPONSAVEL, onVoltar = { tela = "abas" })
 
         idoso == null && (!carregou || idosos.isNotEmpty()) -> Tela { Texto("Carregando…", cor = Cores.atual.textoSuave) }
 
@@ -178,6 +183,8 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
                     agenda = { aba = 1 },
                     ficha = { tela = "ficha" },
                     guia = { tela = "guia" },
+                    documentos = { tela = "documentos" },
+                    controles = { tela = "controles" },
                     esquecimentos = { tela = "esquecimentos" },
                     ligar = { ligarPara(context, it) },
                     atender = { repositorio.atenderEmergencia(it) },
@@ -210,6 +217,8 @@ internal class AcoesInicio(
     val ficha: () -> Unit = {},
     val guia: () -> Unit = {},
     val esquecimentos: () -> Unit = {},
+    val documentos: () -> Unit = {},
+    val controles: () -> Unit = {},
     val ligar: (String) -> Unit = {},
     val atender: (String) -> Unit = {},
     val rota: () -> Unit = {},
@@ -327,7 +336,9 @@ internal fun InicioResponsavelConteudo(
         }
         Spacer(Modifier.height(12.dp))
         Linha("Ficha de saúde", "Remédios, alergias e endereço", R.drawable.il_heart_pulse, onClick = acoes.ficha)
+        Linha("Documentos e exames", "Receitas, laudos e resultados", R.drawable.il_file_text, onClick = acoes.documentos)
         Linha("Esquecimentos", "O que ficou sem confirmação", R.drawable.il_clock, onClick = acoes.esquecimentos)
+        Linha("O que ${idoso.nome.substringBefore(" ")} pode usar", "Jogos, contatos e lembretes", R.drawable.il_lock, onClick = acoes.controles)
         Linha("Guia do responsável", "Como acompanhar com segurança", R.drawable.il_graduation_cap, onClick = acoes.guia)
     }
 }
@@ -374,7 +385,7 @@ private fun CartaoEmergencia(idoso: PerfilIdosoVinculado, alerta: EstadoEmergenc
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icone(R.drawable.il_siren, tamanho = 34.dp, cor = Color.White)
             Spacer(Modifier.width(12.dp))
-            Titulo("$primeiroNome pediu ajuda", tamanho = 25.sp, cor = Color.White)
+            Titulo(tituloDoAlerta(primeiroNome, alerta.motivo), tamanho = 25.sp, cor = Color.White)
         }
         Spacer(Modifier.height(6.dp))
         val local = endereco ?: if (alerta.latitude == null) "ainda sem localização" else "veja o ponto no mapa"

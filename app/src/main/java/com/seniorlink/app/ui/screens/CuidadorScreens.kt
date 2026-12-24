@@ -20,6 +20,7 @@ import com.seniorlink.app.R
 import com.seniorlink.app.data.CodigoAcesso
 import com.seniorlink.app.data.Contato
 import com.seniorlink.app.data.Lembrete
+import com.seniorlink.app.data.Papel
 import com.seniorlink.app.data.PerfilIdosoVinculado
 import com.seniorlink.app.data.Posicao
 import com.seniorlink.app.data.Repeticao
@@ -71,6 +72,8 @@ fun CuidadorScreen(onAjustes: () -> Unit) {
             onVincular = { codigo -> viewModel.vincular(codigo) { tela = "abas" } }
         )
 
+        tela == "documentos" -> DocumentosScreen(idoso.id, idoso.nome.substringBefore(" "), viewModel.nomeDaConta) { tela = "abas" }
+
         tela == "esquecimentos" -> EsquecimentosScreen(idoso, viewModel.nomeDaConta) { tela = "abas" }
 
         tela == "emergencia" -> {
@@ -99,7 +102,7 @@ fun CuidadorScreen(onAjustes: () -> Unit) {
             rodape = rodape
         )
 
-        aba == 4 -> GuiaScreen("Guia do cuidador", rodape = rodape)
+        aba == 4 -> GuiaScreen("Guia do cuidador", Papel.CUIDADOR, rodape = rodape)
 
         else -> {
             val agenda: LembretesViewModel = viewModel(key = "lembretes_${idoso.id}") { LembretesViewModel(idoso.id) }
@@ -111,7 +114,7 @@ fun CuidadorScreen(onAjustes: () -> Unit) {
                 lembretes = lembretes.orEmpty(), agora = relogio(),
                 onAjustes = onAjustes, onTrocar = { trocando = true }, onAgenda = { aba = 1 },
                 onMarcar = { agenda.marcar(it, viewModel.nomeDaConta) },
-                onEmergencia = { tela = "emergencia" }, onEsquecimentos = { tela = "esquecimentos" }, rodape = rodape
+                onEmergencia = { tela = "emergencia" }, onEsquecimentos = { tela = "esquecimentos" }, onDocumentos = { tela = "documentos" }, rodape = rodape
             )
         }
     }
@@ -167,6 +170,7 @@ internal fun InicioCuidadorConteudo(
     onMarcar: (Lembrete) -> Unit,
     onEmergencia: () -> Unit,
     onEsquecimentos: () -> Unit,
+    onDocumentos: () -> Unit,
     rodape: @Composable () -> Unit
 ) {
     val deHoje = lembretes.filter { Repeticao.valeNoDia(it, agora) }
@@ -188,6 +192,7 @@ internal fun InicioCuidadorConteudo(
             deHoje.filter { !it.concluido }.take(3).forEach { CartaoLembrete(it, detalheDoLembrete(it), true, { onMarcar(it) }, onAgenda) }
         }
         Linha("Esquecimentos", "Ver ou anotar algo que passou", R.drawable.il_clock, onClick = onEsquecimentos)
+        Linha("Documentos e exames", "Receitas, laudos e resultados", R.drawable.il_file_text, onClick = onDocumentos)
         val atencao = listOfNotNull(
             idoso.alergias.takeIf { it.isNotBlank() }?.let { "Alergias: $it." },
             idoso.condicoesMedicas.takeIf { it.isNotBlank() }?.let { "Condições: $it." }

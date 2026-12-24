@@ -107,6 +107,8 @@ fun SeniorLinkApp() {
             "cadastro" -> "login"
             "responsavel_ajustes" -> "responsavel"
             "cuidador_ajustes" -> "cuidador"
+            "golpes" -> "aprender"
+            "documentos" -> "configuracoes"
             else -> "inicio"
         }
     }
@@ -148,7 +150,10 @@ fun SeniorLinkApp() {
         "localizacao" -> MinhaLocalizacaoScreen(irParaInicio, rodapeIdoso)
         "lembretes" -> LembretesScreen("Meus lembretes", Sessao.nomeIdoso(context).substringBefore(" "), irParaInicio, rodape = rodapeIdoso)
         "emergencia" -> EmergenciaScreen(onVoltar = irParaInicio)
-        "aprender" -> AprenderScreen(irParaInicio, rodapeIdoso)
+        "aprender" -> AprenderScreen(irParaInicio, { telaAtual = "golpes" }, rodapeIdoso)
+        "golpes" -> GolpesScreen(onVoltar = { telaAtual = "aprender" })
+        "falar" -> FalarScreen(irParaInicio, { telaAtual = Navegacao.normalizarDestino(it) }, rodapeIdoso)
+        "documentos" -> Sessao.nomeIdoso(context).substringBefore(" ").let { nome -> DocumentosScreen(Sessao.idosoId(context), nome, nome) { telaAtual = "configuracoes" } }
         "jogos" -> JogosScreen(irParaInicio, rodapeIdoso)
         "contatos" -> ContatosScreen("Para quem ligar?", irParaInicio, rodape = rodapeIdoso)
         "configuracoes" -> ConfiguracoesScreen(
@@ -156,7 +161,8 @@ fun SeniorLinkApp() {
             onSair = sair,
             onPerfil = { telaAtual = "perfil" },
             onContatos = { telaAtual = "contatos" },
-            onLocalizacao = { telaAtual = "localizacao" }
+            onLocalizacao = { telaAtual = "localizacao" },
+            onDocumentos = { telaAtual = "documentos" }
         )
 
         else -> telaAtual = "inicio"

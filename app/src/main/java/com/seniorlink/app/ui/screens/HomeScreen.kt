@@ -102,6 +102,7 @@ fun HomeScreen(onNavigate: (String) -> Unit, onAcessoRemovido: () -> Unit = {}) 
     InicioIdosoConteudo(
         nome = nome,
         lembretes = lembretes.orEmpty(),
+        mostrarJogos = idoso?.controles?.jogos != false,
         estrelas = ranking.firstOrNull { it.uid == uid }?.pontos ?: 0,
         localizacaoLigada = temGps,
         agora = System.currentTimeMillis(),
@@ -153,7 +154,8 @@ internal fun InicioIdosoConteudo(
     agora: Long,
     onNavigate: (String) -> Unit,
     onFeito: (Lembrete) -> Unit,
-    onLigarLocalizacao: () -> Unit
+    onLigarLocalizacao: () -> Unit,
+    mostrarJogos: Boolean = true
 ) {
     val c = Cores.atual
     val hora = Calendar.getInstance().apply { timeInMillis = agora }.get(Calendar.HOUR_OF_DAY)
@@ -183,11 +185,14 @@ internal fun InicioIdosoConteudo(
         CartaoDestaque(lembreteEmDestaque(lembretes, agora), deHoje.isNotEmpty(), agora, onFeito) { onNavigate("lembretes") }
         Spacer(Modifier.height(16.dp))
 
-        val atalhos = listOf(
+        Linha(
+            "Falar", "Diga o que você precisa", R.drawable.il_mic, onClick = { onNavigate("falar") }, fundoIcone = c.menta
+        )
+        val atalhos = listOfNotNull(
             AtalhoInicio("Lembretes", if (deHoje.isEmpty()) "Nenhum hoje" else "${deHoje.count { it.concluido }} de ${deHoje.size} feitos", R.drawable.il_calendar_clock, "lembretes"),
             AtalhoInicio("Ligar", "Família e médicos", R.drawable.il_phone, "contatos"),
             AtalhoInicio("Aprender", "Usar o celular", R.drawable.il_graduation_cap, "aprender"),
-            AtalhoInicio("Jogos", if (estrelas > 0) "$estrelas estrelas" else "Exercite a mente", R.drawable.il_gamepad_2, "jogos")
+            AtalhoInicio("Jogos", if (estrelas > 0) "$estrelas estrelas" else "Exercite a mente", R.drawable.il_gamepad_2, "jogos").takeIf { mostrarJogos }
         )
         if (letraApertada()) {
             atalhos.forEach { Linha(it.titulo, it.apoio, it.icone, onClick = { onNavigate(it.destino) }, fundoIcone = c.menta) }
