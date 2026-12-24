@@ -153,6 +153,11 @@ Use dois ou três celulares. Antes, publique `database.rules.json`. Avise a fam�
 | 14 | Responsável | Desligar jogos, contatos e lembretes em "O que pode usar" | Idoso não vê jogos nem botões de editar; a ajuda continua |
 | 15 | Responsável | Remover o cuidador | Cuidador perde o acesso, inclusive aos documentos |
 | 16 | Idoso | Reiniciar o celular | Lembretes tocam; localização volta ao abrir o app |
+| 17 | Responsável | Abrir o Mapa com o app do idoso fechado e a pessoa andando | Posição muda em alguns minutos, com o horário |
+| 18 | Idoso | Abrir e sair de cada jogo, inclusive a paciência | Jogo funciona e "Voltar" retorna à lista |
+| 19 | Idoso | Fazer uma lição e responder "Recebi algo estranho" | Passos avançam; a resposta "Sim" avisa que parece golpe |
+| 20 | Responsável e cuidador | Ler uma etapa do Guia, fechar e abrir o app | Etapa continua concluída |
+| 21 | Todos | Usar o "voltar" do Android em cada tela | Volta uma tela por vez, sem fechar o app de surpresa |
 
 Repita os passos 2, 5, 6 e 12 com letra Extra e alto contraste. Anote modelo do celular, versão do Android e resultado.
 
