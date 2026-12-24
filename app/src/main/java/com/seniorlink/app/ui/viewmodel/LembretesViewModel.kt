@@ -3,12 +3,15 @@ package com.seniorlink.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.seniorlink.app.data.Lembrete
+import com.seniorlink.app.data.Repeticao
 import com.seniorlink.app.data.SeniorLinkRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,28 +27,38 @@ class LembretesViewModel(
     private val _mensagens = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val mensagens: SharedFlow<String> = _mensagens.asSharedFlow()
 
-    fun criar(titulo: String, horario: String, categoria: String, aoConcluir: () -> Unit = {}) {
-        if (titulo.isBlank()) {
-            _mensagens.tryEmit("Digite o nome do lembrete.")
+    private val _salvando = MutableStateFlow(false)
+    val salvando: StateFlow<Boolean> = _salvando.asStateFlow()
+
+    /** Cria ou altera, conforme o lembrete tenha id. */
+    fun salvar(lembrete: Lembrete, aoConcluir: () -> Unit) {
+        val erro = when {
+            idosoId.isBlank() -> "Nenhum idoso identificado."
+            lembrete.titulo.isBlank() -> "Escreva o que é para lembrar."
+            lembrete.repeticao == Repeticao.ALGUNS_DIAS && Repeticao.lerDias(lembrete.dias).isEmpty() ->
+                "Escolha pelo menos um dia da semana."
+            else -> null
+        }
+        if (erro != null) {
+            _mensagens.tryEmit(erro)
             return
         }
-        if (idosoId.isBlank()) {
-            _mensagens.tryEmit("Nenhum idoso identificado.")
-            return
-        }
+        if (_salvando.value) return
+        _salvando.value = true
         viewModelScope.launch {
-            runCatching { repositorio.salvarLembretePorIdoso(idosoId, titulo.trim(), horario, categoria) }
+            runCatching { repositorio.salvarLembrete(idosoId, lembrete) }
                 .onSuccess {
-                    _mensagens.tryEmit("Lembrete criado para as $horario!")
+                    _mensagens.tryEmit("Lembrete salvo para as ${lembrete.horario}.")
                     aoConcluir()
                 }
                 .onFailure { _mensagens.tryEmit("Não foi possível salvar o lembrete.") }
+            _salvando.value = false
         }
     }
 
-    fun alternarConcluido(lembrete: Lembrete) {
+    fun marcar(lembrete: Lembrete, por: String) {
         viewModelScope.launch {
-            runCatching { repositorio.alternarConcluidoLembretePorIdoso(idosoId, lembrete.id, lembrete.concluido) }
+            runCatching { repositorio.marcarLembrete(idosoId, lembrete.id, !lembrete.concluido, por) }
                 .onFailure { _mensagens.tryEmit("Não foi possível atualizar o lembrete.") }
         }
     }

@@ -50,6 +50,8 @@ class CuidadorViewModel(application: Application) : AndroidViewModel(application
     private val _mensagens = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val mensagens: SharedFlow<String> = _mensagens.asSharedFlow()
 
+    val nomeDaConta: String get() = repositorio.nomeDaConta()
+
     fun selecionar(idoso: PerfilIdosoVinculado) {
         idSelecionado.value = idoso.id
         Sessao.selecionarIdoso(contexto, idoso.id, idoso.nome)

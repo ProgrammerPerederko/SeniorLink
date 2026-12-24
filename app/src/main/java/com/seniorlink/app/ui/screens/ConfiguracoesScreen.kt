@@ -1,396 +1,109 @@
 package com.seniorlink.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.seniorlink.app.R
 import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.theme.Cores
 
-private val AzulPrincipal = Color(0xFF1764A5)
-private val AzulEscuro = Color(0xFF123B63)
-private val AzulClaro = Color(0xFFEAF4FC)
-private val Verde = Color(0xFF079B91)
-private val Vermelho = Color(0xFFE94B4B)
-private val Fundo = Color(0xFFF7F9FC)
-private val Branco = Color.White
-private val TextoSecundario = Color(0xFF66788A)
-private val Borda = Color(0xFFE1E8EF)
+/** Ajustes. [onPerfil], [onContatos] e [onLocalizacao] só existem no aparelho do idoso. */
+@Composable
+fun ConfiguracoesScreen(
+    onVoltar: () -> Unit,
+    onSair: () -> Unit,
+    onPerfil: (() -> Unit)? = null,
+    onContatos: (() -> Unit)? = null,
+    onLocalizacao: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    var sobre by remember { mutableStateOf(false) }
+    var confirmarSaida by remember { mutableStateOf(false) }
 
+    Tela("Ajustes", onVoltar = onVoltar) {
+        Secao("Tamanho da letra")
+        Cartao(Modifier.padding(bottom = 16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Triple("Normal", 1f, 20), Triple("Grande", 1.15f, 24), Triple("Extra", 1.3f, 28)).forEach { (nome, escala, tamanho) ->
+                    OpcaoDeLetra(nome, tamanho, SeniorLinkPrefs.escalaFonte == escala, Modifier.weight(1f)) { SeniorLinkPrefs.escalaFonte = escala }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Texto("As letras vão ficar deste tamanho.", tamanho = 20.sp)
+        }
 
-// ============================================================
-// CONFIGURAÇÕES (ACESSIBILIDADE E PREFERÊNCIAS DO IDOSO)
-// ============================================================
+        Secao("Ver e ouvir")
+        LinhaChave("Alto contraste", "Fundo escuro, letra amarela", R.drawable.il_contrast, SeniorLinkPrefs.altoContraste) { SeniorLinkPrefs.altoContraste = it }
+        if (onPerfil != null) {
+            LinhaChave("Leitura em voz alta", "Fala os lembretes ao tocar", R.drawable.il_volume_2, SeniorLinkPrefs.leituraVozAtiva) { SeniorLinkPrefs.leituraVozAtiva = it }
+        }
+        // As notificações são controladas pelo Android; uma chave aqui daria uma falsa impressão.
+        Linha("Notificações", "Abrir as opções do celular", R.drawable.il_bell, onClick = {
+            val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+            }
+            context.startActivity(intent)
+        })
+
+        Spacer(Modifier.height(8.dp))
+        Secao(if (onPerfil != null) "Minha conta" else "Conta")
+        onPerfil?.let { Linha("Meu perfil", icone = R.drawable.il_user, onClick = it) }
+        onContatos?.let { Linha("Contatos de confiança", icone = R.drawable.il_phone, onClick = it) }
+        onLocalizacao?.let { Linha("Minha localização", icone = R.drawable.il_map_pin, onClick = it) }
+        Linha("Sobre o SeniorLink", icone = R.drawable.il_info, onClick = { sobre = true })
+        Spacer(Modifier.height(6.dp))
+        Botao("Sair da conta", { confirmarSaida = true }, tipo = TipoBotao.Remover, icone = R.drawable.il_log_out)
+    }
+
+    if (sobre) {
+        Painel("SeniorLink", { sobre = false }) {
+            Texto("Cuidado, autonomia e conexão. O SeniorLink ajuda pessoas idosas, familiares e cuidadores a manter a rotina segura e a usar bem o celular.", tamanho = 20.sp)
+            Spacer(Modifier.height(20.dp))
+            Botao("Fechar", { sobre = false })
+        }
+    }
+    if (confirmarSaida) {
+        Painel("Sair da conta?", { confirmarSaida = false }) {
+            Texto(
+                if (onPerfil != null) "Os lembretes param de tocar neste celular. Para voltar, você vai precisar de um novo código."
+                else "Você deixa de receber pedidos de ajuda neste celular até entrar de novo.",
+                tamanho = 20.sp
+            )
+            Spacer(Modifier.height(20.dp))
+            Botao("Sair", onSair, tipo = TipoBotao.Ajuda)
+            Spacer(Modifier.height(12.dp))
+            Botao("Cancelar", { confirmarSaida = false }, tipo = TipoBotao.Secundario)
+        }
+    }
+}
 
 @Composable
-fun ConfiguracoesSeniorLinkScreen(
-    onVoltar: () -> Unit,
-    onPerfil: () -> Unit,
-    onContatos: () -> Unit,
-    onTreinamentoResponsavel: () -> Unit,
-    onLogout: () -> Unit
-) {
-    val escala = SeniorLinkPrefs.escalaFonte
-    val altoContraste = SeniorLinkPrefs.altoContraste
-
-    val fundoAtual = if (altoContraste) Color.Black else Fundo
-    val cardFundo = if (altoContraste) Color(0xFF1A1A1A) else Branco
-    val tituloAtual = if (altoContraste) Color.Yellow else AzulEscuro
-    val subtituloAtual = if (altoContraste) Color.White else TextoSecundario
-
-    var notificacoes by remember {
-        mutableStateOf(true)
-    }
-
-    var mostrarSobre by remember {
-        mutableStateOf(false)
-    }
-
-
+private fun OpcaoDeLetra(nome: String, tamanho: Int, ativa: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = Cores.atual
+    val forma = RoundedCornerShape(16.dp)
+    val cor = if (ativa) c.sobreSelecao else c.titulo
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(fundoAtual)
-            .verticalScroll(
-                rememberScrollState()
-            )
-            .padding(
-                horizontal = 22.dp,
-                vertical = 24.dp
-            )
+        modifier.heightIn(min = 96.dp).clip(forma).background(if (ativa) c.selecao else c.fundo)
+            .border(1.5.dp, if (ativa) c.selecao else c.bordaCampo, forma)
+            .selectable(selected = ativa, role = Role.RadioButton, onClick = onClick).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
     ) {
-
-        CabecalhoManagement(
-            titulo = "Configurações",
-            subtitulo = "Personalize o SeniorLink.",
-            onVoltar = onVoltar,
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual
-        )
-
-
-        Spacer(
-            modifier = Modifier.height(22.dp)
-        )
-
-
-        // ====================================================
-        // CONTA
-        // ====================================================
-
-        Text(
-            text = "Minha conta",
-            fontSize = (19 * escala).sp,
-            fontWeight = FontWeight.Bold,
-            color = tituloAtual
-        )
-
-
-        Spacer(
-            modifier = Modifier.height(8.dp)
-        )
-
-
-        ManagementOption(
-            titulo = "Meu perfil",
-            subtitulo = "Dados médicos e informações pessoais",
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual
-        ) {
-            onPerfil()
-        }
-
-
-        ManagementOption(
-            titulo = "Contatos de confiança",
-            subtitulo = "Pessoas que podem ajudar",
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual
-        ) {
-            onContatos()
-        }
-
-
-        Spacer(
-            modifier = Modifier.height(16.dp)
-        )
-
-
-        // ====================================================
-        // ACESSIBILIDADE E TAMANHO DA FONTE
-        // ====================================================
-
-        Text(
-            text = "Tamanho da letra e visualização",
-            fontSize = (19 * escala).sp,
-            fontWeight = FontWeight.Bold,
-            color = tituloAtual
-        )
-
-
-        Spacer(
-            modifier = Modifier.height(8.dp)
-        )
-
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = cardFundo,
-            border = BorderStroke(1.dp, Borda)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Tamanho do texto",
-                    fontSize = (16 * escala).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = tituloAtual
-                )
-
-                Text(
-                    text = "Exemplo de como as letras ficam no aplicativo.",
-                    fontSize = (14 * escala).sp,
-                    color = subtituloAtual
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        1.0f to "Normal",
-                        1.25f to "Grande",
-                        1.45f to "Extra"
-                    ).forEach { (valor, rotulo) ->
-                        val selecionado = SeniorLinkPrefs.escalaFonte == valor
-                        Button(
-                            onClick = { SeniorLinkPrefs.escalaFonte = valor },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (selecionado) Verde else AzulClaro
-                            )
-                        ) {
-                            Text(
-                                text = rotulo,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selecionado) Branco else AzulPrincipal
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-
-        Spacer(
-            modifier = Modifier.height(10.dp)
-        )
-
-
-        SwitchOption(
-            titulo = "Modo alto contraste",
-            subtitulo = "Fundo escuro com letras amarelas para facilitar a leitura",
-            valor = SeniorLinkPrefs.altoContraste,
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual,
-            onChange = {
-                SeniorLinkPrefs.altoContraste = it
-            }
-        )
-
-
-        SwitchOption(
-            titulo = "Leitura em voz alta",
-            subtitulo = "Falar os avisos e lembretes de remédios",
-            valor = SeniorLinkPrefs.leituraVozAtiva,
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual,
-            onChange = {
-                SeniorLinkPrefs.leituraVozAtiva = it
-            }
-        )
-
-
-        SwitchOption(
-            titulo = "Notificações",
-            subtitulo = "Receber alertas e lembretes",
-            valor = notificacoes,
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual,
-            onChange = {
-                notificacoes = it
-            }
-        )
-
-
-        Spacer(
-            modifier = Modifier.height(16.dp)
-        )
-
-
-        // ====================================================
-        // TREINAMENTO
-        // ====================================================
-
-        Text(
-            text = "Ajuda",
-            fontSize = (19 * escala).sp,
-            fontWeight = FontWeight.Bold,
-            color = tituloAtual
-        )
-
-
-        Spacer(
-            modifier = Modifier.height(8.dp)
-        )
-
-
-        ManagementOption(
-            titulo = "Treinamento do responsável",
-            subtitulo = "Aprenda a acompanhar o idoso",
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual
-        ) {
-            onTreinamentoResponsavel()
-        }
-
-
-        ManagementOption(
-            titulo = "Sobre o SeniorLink",
-            subtitulo = "Informações sobre o aplicativo",
-            escala = escala,
-            cardFundo = cardFundo,
-            tituloCor = tituloAtual,
-            subtituloCor = subtituloAtual
-        ) {
-            mostrarSobre = true
-        }
-
-
-        Spacer(
-            modifier = Modifier.height(22.dp)
-        )
-
-
-        // ====================================================
-        // SAIR
-        // ====================================================
-
-        OutlinedButton(
-            onClick = onLogout,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.5.dp, Vermelho)
-        ) {
-
-            Text(
-                text = "Sair da conta",
-                color = Vermelho,
-                fontSize = (16 * escala).sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-
-        Spacer(
-            modifier = Modifier.height(22.dp)
-        )
-
-        RodapeManagement(subtituloCor = subtituloAtual)
-    }
-
-
-    // ========================================================
-    // SOBRE
-    // ========================================================
-
-    if (mostrarSobre) {
-
-        AlertDialog(
-            onDismissRequest = {
-                mostrarSobre = false
-            },
-
-            title = {
-                Text(
-                    text = "SeniorLink",
-                    color = AzulPrincipal,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-
-            text = {
-                Text(
-                    text =
-                        "Cuidado, autonomia e conexão.\n\n" +
-                                "Aplicativo desenvolvido para " +
-                                "auxiliar idosos e responsáveis " +
-                                "no uso seguro do celular."
-                )
-            },
-
-            confirmButton = {
-
-                TextButton(
-                    onClick = {
-                        mostrarSobre = false
-                    }
-                ) {
-
-                    Text(
-                        text = "Fechar",
-                        color = AzulPrincipal
-                    )
-                }
-            }
-        )
+        Texto("Aa", tamanho = tamanho.sp, cor = cor, negrito = true)
+        Texto(nome, tamanho = 16.sp, cor = cor, negrito = true, maxLinhas = 1)
     }
 }

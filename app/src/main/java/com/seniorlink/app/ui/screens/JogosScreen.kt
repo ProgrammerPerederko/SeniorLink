@@ -1,482 +1,113 @@
 package com.seniorlink.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.seniorlink.app.R
 import com.seniorlink.app.data.SeniorLinkRepository
 import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.theme.Cores
 import kotlinx.coroutines.launch
 
-private val AzulPrincipal = Color(0xFF06466B)
-private val AzulEscuro = Color(0xFF123B63)
-private val AzulClaro = Color(0xFFEAF4FC)
-private val Verde = Color(0xFF159C8C)
-private val VerdeClaro = Color(0xFFE6F7F4)
-private val Ouro = Color(0xFFF59E0B)
-private val OuroClaro = Color(0xFFFFF8E7)
-private val Fundo = Color(0xFFF7F9FC)
-private val Branco = Color.White
-private val TextoSecundario = Color(0xFF66788A)
-private val Borda = Color(0xFFD7E3E8)
+internal data class JogadorRanking(val nome: String, val pontos: Int, val ehVoce: Boolean = false)
 
+private data class Jogo(val id: String, val nome: String, val apoio: String, val icone: Int)
 
-// ============================================================
-// MODELO DO RANKING
-// ============================================================
-
-private data class JogadorRanking(
-    val nome: String,
-    val avatar: String,
-    val pontos: Int,
-    val isUsuarioAtual: Boolean = false
+private val jogos = listOf(
+    Jogo("memoria", "Memória", "Encontre os pares iguais", R.drawable.il_layers),
+    Jogo("ditados", "Ditados populares", "Complete a frase", R.drawable.il_quote),
+    Jogo("intruso", "Achar o intruso", "Qual não combina?", R.drawable.il_search_x),
+    Jogo("palavras", "Palavras", "Leia a dica e monte", R.drawable.il_puzzle),
+    Jogo("contas", "Continhas", "Somas leves", R.drawable.il_calculator)
 )
 
-// ============================================================
-// TELA PRINCIPAL DE JOGOS + PLACAR (CONECTADA AO FIRESTORE)
-// ============================================================
-
 @Composable
-fun JogosScreen(
-    onVoltar: () -> Unit
-) {
-    val contextoJogos = androidx.compose.ui.platform.LocalContext.current
-    var telaSelecionada by remember { mutableStateOf<String?>(null) }
-
+fun JogosScreen(onVoltar: () -> Unit, rodape: @Composable () -> Unit) {
+    val context = LocalContext.current
     val repositorio = remember { SeniorLinkRepository() }
-    val coroutineScope = rememberCoroutineScope()
-    val rankingNuvem by repositorio.observarRanking().collectAsState(initial = emptyList())
-    val uidAtual = remember { FirebaseAuth.getInstance().currentUser?.uid ?: "idoso_demo" }
+    val escopo = rememberCoroutineScope()
+    val nuvem by remember { repositorio.observarRanking() }.collectAsState(initial = emptyList())
+    val uid = remember { FirebaseAuth.getInstance().currentUser?.uid }
+    var aberto by remember { mutableStateOf<String?>(null) }
 
-    val listaRanking = remember(rankingNuvem, uidAtual) {
-        val base = listOf(
-            JogadorRanking("Dona Helena", "👵", 480),
-            JogadorRanking("Sr. Antônio", "👴", 410),
-            JogadorRanking("Dona Carmem", "🌸", 290),
-            JogadorRanking("Sr. José", "🎩", 240)
-        )
-        val reais = rankingNuvem.map {
-            JogadorRanking(
-                nome = if (it.uid == uidAtual) "Você (${it.nome})" else it.nome,
-                avatar = it.avatar,
-                pontos = it.pontos,
-                isUsuarioAtual = it.uid == uidAtual
-            )
-        }
-        val temUsuario = reais.any { it.isUsuarioAtual }
-        val listaCompleta = if (temUsuario) {
-            reais + base
-        } else {
-            reais + base + JogadorRanking("Você (Maria)", "🌟", 0, isUsuarioAtual = true)
-        }
-        listaCompleta.sortedByDescending { it.pontos }
+    val ranking = remember(nuvem, uid) {
+        val reais = nuvem.map { JogadorRanking(if (it.uid == uid) "Você" else it.nome, it.pontos, it.uid == uid) }
+        (if (reais.any { it.ehVoce }) reais else reais + JogadorRanking("Você", 0, true)).sortedByDescending { it.pontos }
     }
+    val pontuar: (Int) -> Unit = { pontos -> escopo.launch { repositorio.adicionarPontos(pontos, Sessao.nomeIdoso(context).substringBefore(" ")) } }
+    val sair = { aberto = null }
+    BackHandler(enabled = aberto != null, onBack = sair)
 
-    val pontosUsuario = listaRanking.firstOrNull { it.isUsuarioAtual }?.pontos ?: 0
-    val posicaoUsuario = listaRanking.indexOfFirst { it.isUsuarioAtual } + 1
-
-    val registrarPontos: (Int) -> Unit = { pts ->
-        coroutineScope.launch {
-            repositorio.adicionarPontos(pts, Sessao.nomeIdoso(contextoJogos))
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Fundo)
-            .verticalScroll(rememberScrollState())
-            .padding(22.dp)
-    ) {
-        // CABEÇALHO
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_voltar),
-                contentDescription = "Voltar",
-                modifier = Modifier
-                    .size(52.dp)
-                    .clickable {
-                        if (telaSelecionada != null) {
-                            telaSelecionada = null
-                        } else {
-                            onVoltar()
-                        }
-                    },
-                contentScale = ContentScale.Fit
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = when (telaSelecionada) {
-                    "ranking" -> "Placar dos Amigos"
-                    "memoria" -> "Exercitar a Memória"
-                    "palavras" -> "Cruzadinha de Palavras"
-                    "matematica" -> "Continhas do Dia"
-                    "ditados" -> "Ditados Populares"
-                    "intruso" -> "Achar o Intruso"
-                    else -> "Exercícios para a Mente"
-                },
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold,
-                color = AzulEscuro
-            )
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        when (telaSelecionada) {
-            null -> MenuJogosHumano(
-                pontosUsuario = pontosUsuario,
-                posicaoUsuario = posicaoUsuario,
-                onAbrirRanking = { telaSelecionada = "ranking" },
-                onSelecionarJogo = { telaSelecionada = it }
-            )
-            "ranking" -> RankingView(
-                jogadores = listaRanking,
-                onVoltarJogos = { telaSelecionada = null }
-            )
-            "memoria" -> JogoDaMemoriaView(
-                onGanharPontos = registrarPontos
-            )
-            "palavras" -> JogoDePalavrasView(
-                onGanharPontos = registrarPontos
-            )
-            "matematica" -> JogoDeMatematicaView(
-                onGanharPontos = registrarPontos
-            )
-            "ditados" -> JogoDitadosView(
-                onGanharPontos = registrarPontos
-            )
-            "intruso" -> JogoIntrusoView(
-                onGanharPontos = registrarPontos
-            )
-        }
+    when (aberto) {
+        null -> MenuDeJogos(ranking, onVoltar, { aberto = "placar" }, { aberto = it }, rodape)
+        "placar" -> PlacarConteudo(ranking, sair)
+        "memoria" -> JogoDaMemoria(sair, pontuar)
+        "ditados" -> JogoDitados(sair, pontuar)
+        "intruso" -> JogoIntruso(sair, pontuar)
+        "palavras" -> JogoDePalavras(sair, pontuar)
+        else -> JogoDeContas(sair, pontuar)
     }
 }
 
-// ============================================================
-// MENU PRINCIPAL DE JOGOS + BANNER DE CONQUISTAS (HUMANIZADO)
-// ============================================================
-
 @Composable
-private fun MenuJogosHumano(
-    pontosUsuario: Int,
-    posicaoUsuario: Int,
-    onAbrirRanking: () -> Unit,
-    onSelecionarJogo: (String) -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onAbrirRanking() },
-        shape = RoundedCornerShape(22.dp),
-        color = OuroClaro,
-        border = BorderStroke(1.5.dp, Ouro)
-    ) {
+internal fun MenuDeJogos(ranking: List<JogadorRanking>, onVoltar: () -> Unit, onPlacar: () -> Unit, onJogo: (String) -> Unit, rodape: @Composable () -> Unit) {
+    val c = Cores.atual
+    val posicao = ranking.indexOfFirst { it.ehVoce }
+    val pontos = ranking.getOrNull(posicao)?.pontos ?: 0
+    val forma = RoundedCornerShape(22.dp)
+    Tela("Jogos", onVoltar = onVoltar, rodape = rodape) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
+            Modifier.padding(bottom = 16.dp).fillMaxWidth().heightIn(min = 92.dp).clip(forma).background(c.destaque)
+                .then(if (c.altoContraste) Modifier.border(1.5.dp, c.linha, forma) else Modifier)
+                .clickable(role = Role.Button, onClick = onPlacar).padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .background(Branco, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = "⭐", fontSize = 28.sp)
+            Icone(R.drawable.il_star, tamanho = 36.dp, cor = Color(0xFFFFD84D))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Texto("$pontos estrelas", tamanho = 23.sp, cor = c.sobreDestaque, negrito = true)
+                if (pontos > 0) Texto("${posicao + 1}º lugar no placar", cor = c.sobreDestaque)
             }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Suas Conquistas",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF92400E)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "$pontosUsuario estrelas • ${posicaoUsuario}º lugar no placar",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = AzulEscuro
-                )
-            }
-
-            Text(
-                text = "Ver",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFB45309)
-            )
+            Texto("Ver placar", cor = c.sobreDestaque, negrito = true)
         }
-    }
-
-    Spacer(modifier = Modifier.height(24.dp))
-
-    Text(
-        text = "O que você gostaria de fazer agora?",
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = AzulEscuro
-    )
-
-    Spacer(modifier = Modifier.height(14.dp))
-
-    CardOpcaoJogoHumano(
-        emoji = "🧠",
-        titulo = "Exercitar a Memória",
-        subtitulo = "Encontre os pares de figuras escondidas",
-        onClick = { onSelecionarJogo("memoria") }
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    CardOpcaoJogoHumano(
-        emoji = "💬",
-        titulo = "Ditados Populares",
-        subtitulo = "Complete as frases que todo mundo conhece",
-        onClick = { onSelecionarJogo("ditados") }
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    CardOpcaoJogoHumano(
-        emoji = "🔍",
-        titulo = "Achar o Intruso",
-        subtitulo = "Descubra qual figura não combina com as outras",
-        onClick = { onSelecionarJogo("intruso") }
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    CardOpcaoJogoHumano(
-        emoji = "🔤",
-        titulo = "Cruzadinha de Palavras",
-        subtitulo = "Leia a dica e monte a palavra correta",
-        onClick = { onSelecionarJogo("palavras") }
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    CardOpcaoJogoHumano(
-        emoji = "🔢",
-        titulo = "Continhas do Dia",
-        subtitulo = "Resolva somas leves para manter a mente ativa",
-        onClick = { onSelecionarJogo("matematica") }
-    )
-}
-
-@Composable
-private fun CardOpcaoJogoHumano(
-    emoji: String,
-    titulo: String,
-    subtitulo: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(20.dp),
-        color = Branco,
-        border = BorderStroke(1.dp, Borda),
-        shadowElevation = 1.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .background(Color(0xFFF1F5F9), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = emoji, fontSize = 26.sp)
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = titulo,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AzulEscuro
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitulo,
-                    fontSize = 13.sp,
-                    color = TextoSecundario
-                )
-            }
-
-            Text(
-                text = "➔",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = AzulPrincipal
-            )
-        }
+        jogos.forEach { Linha(it.nome, it.apoio, it.icone, onClick = { onJogo(it.id) }, fundoIcone = c.menta) }
     }
 }
 
-// ============================================================
-// TELA DE PLACAR / RANKING ENTRE OS AMIGOS
-// ============================================================
-
 @Composable
-private fun RankingView(
-    jogadores: List<JogadorRanking>,
-    onVoltarJogos: () -> Unit
-) {
-    Text(
-        text = "Jogue mais partidas para subir no placar e acumular estrelas!",
-        fontSize = 16.sp,
-        color = TextoSecundario,
-        lineHeight = 22.sp
-    )
-
-    Spacer(modifier = Modifier.height(20.dp))
-
-    jogadores.forEachIndexed { index, jogador ->
-        val posicao = index + 1
-        val medalha = when (posicao) {
-            1 -> "🥇"
-            2 -> "🥈"
-            3 -> "🥉"
-            else -> "${posicao}º"
-        }
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = if (jogador.isUsuarioAtual) VerdeClaro else Branco,
-            border = BorderStroke(
-                width = if (jogador.isUsuarioAtual) 2.dp else 1.dp,
-                color = if (jogador.isUsuarioAtual) Verde else Borda
-            )
-        ) {
+internal fun PlacarConteudo(ranking: List<JogadorRanking>, onVoltar: () -> Unit) {
+    val c = Cores.atual
+    Tela("Placar", voltar = "Jogos", onVoltar = onVoltar) {
+        ranking.forEachIndexed { i, jogador ->
+            val forma = RoundedCornerShape(20.dp)
+            val frente = if (jogador.ehVoce) c.sobreSelecao else c.titulo
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                Modifier.padding(bottom = 10.dp).fillMaxWidth().heightIn(min = 80.dp).clip(forma).background(if (jogador.ehVoce) c.selecao else c.superficie)
+                    .border(1.5.dp, if (jogador.ehVoce) c.selecao else c.linha, forma).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier.width(44.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = medalha,
-                        fontSize = if (posicao <= 3) 28.sp else 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = AzulEscuro
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(AzulClaro, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = jogador.avatar, fontSize = 26.sp)
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = jogador.nome,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AzulEscuro
-                    )
-                    if (jogador.isUsuarioAtual) {
-                        Text(
-                            text = "Sua pontuação atual",
-                            fontSize = 13.sp,
-                            color = Verde,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (posicao == 1) OuroClaro else AzulClaro
-                ) {
-                    Text(
-                        text = "${jogador.pontos} ⭐",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (posicao == 1) Color(0xFFB45309) else AzulPrincipal
-                    )
-                }
+                Texto("${i + 1}º", Modifier.widthIn(min = 40.dp), 21.sp, frente, negrito = true)
+                Texto(jogador.nome, Modifier.weight(1f), 21.sp, frente, negrito = true)
+                Texto("${jogador.pontos}", tamanho = 21.sp, cor = frente, negrito = true)
+                Spacer(Modifier.width(6.dp))
+                Icone(R.drawable.il_star, cor = frente, descricao = "estrelas")
             }
         }
-    }
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    Button(
-        onClick = onVoltarJogos,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(58.dp),
-        shape = RoundedCornerShape(18.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = AzulPrincipal)
-    ) {
-        Text("Voltar para os Jogos", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Botao("Jogar mais", onVoltar, icone = R.drawable.il_gamepad_2, altura = 68.dp)
     }
 }

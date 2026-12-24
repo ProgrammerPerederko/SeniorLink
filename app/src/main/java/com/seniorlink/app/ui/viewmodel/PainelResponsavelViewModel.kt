@@ -103,6 +103,8 @@ class PainelResponsavelViewModel(
         _codigoGerado.value = null
     }
 
+    val nomeDaConta: String get() = repositorio.nomeDaConta()
+
     fun encerrarEmergencia(idosoId: String) {
         repositorio.encerrarEmergencia(idosoId)
         _mensagens.tryEmit("Alerta encerrado.")

@@ -1,154 +1,94 @@
 package com.seniorlink.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.seniorlink.app.R
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.theme.Cores
+import com.seniorlink.app.util.Voz
 
-private val AzulEscuro = Color(0xFF123B63)
-private val Fundo = Color(0xFFF7F9FC)
-private val Branco = Color.White
-private val Texto = Color(0xFF18334D)
-private val Borda = Color(0xFFE1E8EF)
+internal data class Passo(val titulo: String, val texto: String, @DrawableRes val icone: Int)
+internal data class Licao(val titulo: String, @DrawableRes val icone: Int, val passos: List<Passo>)
 
-
-// ============================================================
-// APRENDER
-// ============================================================
+internal val licoes = listOf(
+    Licao("Aumentar as letras", R.drawable.il_type, listOf(
+        Passo("Abra os Ajustes", "Na tela inicial do SeniorLink, toque na engrenagem, no canto de cima.", R.drawable.il_settings),
+        Passo("Escolha o tamanho", "Toque em Normal, Grande ou Extra. A letra muda na hora.", R.drawable.il_type),
+        Passo("Pronto", "O SeniorLink guarda a sua escolha. Você pode mudar quando quiser.", R.drawable.il_check)
+    )),
+    Licao("Fazer uma ligação", R.drawable.il_phone, listOf(
+        Passo("Abra os contatos", "Na tela inicial do SeniorLink, toque em Ligar.", R.drawable.il_phone),
+        Passo("Escolha a pessoa", "Toque no botão verde ao lado do nome de quem você quer chamar.", R.drawable.il_user),
+        Passo("Confirme a ligação", "O número aparece pronto. Toque no botão de telefone para chamar.", R.drawable.il_check)
+    )),
+    Licao("Usar o Wi-Fi", R.drawable.il_wifi, listOf(
+        Passo("Abra as configurações do celular", "Procure o desenho de engrenagem na lista de aplicativos e toque nele.", R.drawable.il_settings),
+        Passo("Entre em Wi-Fi", "Toque em Rede e internet, ou em Conexões, e depois em Wi-Fi.", R.drawable.il_wifi),
+        Passo("Escolha a sua rede", "Toque no nome da rede da sua casa. Se pedir, digite a senha.", R.drawable.il_key_round),
+        Passo("Confira o sinal", "Quando aparecer Conectado, a internet já está funcionando.", R.drawable.il_check)
+    )),
+    Licao("Enviar uma mensagem", R.drawable.il_message_circle, listOf(
+        Passo("Abra o aplicativo de mensagens", "Pode ser o WhatsApp ou o aplicativo Mensagens do celular.", R.drawable.il_message_circle),
+        Passo("Escolha a pessoa", "Toque no nome de quem vai receber a mensagem.", R.drawable.il_user),
+        Passo("Escreva", "Toque na linha de baixo e use o teclado para escrever.", R.drawable.il_pencil),
+        Passo("Envie", "Toque na setinha ao lado do texto. Pronto, a mensagem foi enviada.", R.drawable.il_navigation)
+    ))
+)
 
 @Composable
-fun AprenderScreen(
-    onVoltar: () -> Unit
-) {
-
-    var aberto by remember {
-        mutableIntStateOf(-1)
-    }
-
-    val tutoriais = listOf(
-        "Aumentar o tamanho das letras" to
-                "Abra Configurações, procure por Tela e ajuste o tamanho da fonte.",
-
-        "Fazer uma ligação" to
-                "Abra o aplicativo Telefone, escolha um contato e toque no botão de ligar.",
-
-        "Usar o Wi-Fi" to
-                "Abra Configurações, entre em Wi-Fi e selecione uma rede conhecida.",
-
-        "Enviar uma mensagem" to
-                "Abra o aplicativo de mensagens, escolha um contato, escreva e toque em enviar."
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Fundo)
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = 22.dp,
-                top = 42.dp,
-                end = 22.dp,
-                bottom = 24.dp
-            )
-    ) {
-
-        CabecalhoTela(
-            titulo = "Aprender",
-            subtitulo = "Aprenda a usar o celular passo a passo.",
-            onVoltar = onVoltar
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        tutoriais.forEachIndexed { index, tutorial ->
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        aberto =
-                            if (aberto == index) {
-                                -1
-                            } else {
-                                index
-                            }
-                    },
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Branco
-                )
-            ) {
-
-                Column(
-                    modifier = Modifier.padding(18.dp)
-                ) {
-
-                    Text(
-                        text = tutorial.first,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AzulEscuro
-                    )
-
-                    if (aberto == index) {
-
-                        Spacer(Modifier.height(12.dp))
-
-                        HorizontalDivider(
-                            color = Borda
-                        )
-
-                        Spacer(Modifier.height(12.dp))
-
-                        Text(
-                            text = tutorial.second,
-                            fontSize = 15.sp,
-                            lineHeight = 23.sp,
-                            color = Texto
-                        )
-
-                        Spacer(Modifier.height(12.dp))
-
-                        OutlinedButton(
-                            onClick = {
-                                aberto = -1
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text("Fechar tutorial")
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
+fun AprenderScreen(onVoltar: () -> Unit, rodape: @Composable () -> Unit) {
+    var aberta by remember { mutableStateOf<Licao?>(null) }
+    val licao = aberta
+    if (licao == null) {
+        Tela("Aprender", "Escolha uma lição e siga passo a passo.", onVoltar = onVoltar, rodape = rodape) {
+            licoes.forEach { Linha(it.titulo, "${it.passos.size} passos", it.icone, onClick = { aberta = it }) }
         }
+    } else {
+        val context = LocalContext.current
+        val voz = remember { Voz(context) }
+        DisposableEffect(Unit) { onDispose { voz.encerrar() } }
+        BackHandler { aberta = null }
+        LicaoConteudo(licao, 0, onSair = { aberta = null }, onOuvir = { voz.falar(it) }, onPararVoz = { voz.parar() })
+    }
+}
 
+@Composable
+internal fun LicaoConteudo(licao: Licao, passoInicial: Int, onSair: () -> Unit, onOuvir: (String) -> Unit, onPararVoz: () -> Unit) {
+    val c = Cores.atual
+    var indice by remember(licao) { mutableIntStateOf(passoInicial) }
+    val passo = licao.passos[indice]
+    val ultimo = indice == licao.passos.lastIndex
+    fun ir(novo: Int) {
+        onPararVoz()
+        indice = novo
+    }
+    Tela(voltar = "Sair da lição", onVoltar = onSair) {
+        BarraProgresso((indice + 1f) / licao.passos.size, 10.dp)
+        Spacer(Modifier.height(16.dp))
+        Texto("${licao.titulo}: passo ${indice + 1} de ${licao.passos.size}", cor = c.acao, negrito = true)
+        Titulo(passo.titulo)
+        Spacer(Modifier.height(16.dp))
+        Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp)).background(c.menta), contentAlignment = Alignment.Center) {
+            Icone(passo.icone, tamanho = 110.dp, cor = c.titulo)
+        }
         Spacer(Modifier.height(18.dp))
-
-        RodapeTela()
+        Texto(passo.texto, tamanho = 22.sp)
+        Spacer(Modifier.height(20.dp))
+        Botao("Ouvir a explicação", { onOuvir("${passo.titulo}. ${passo.texto}") }, tipo = TipoBotao.Secundario, icone = R.drawable.il_volume_2, altura = 64.dp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (indice > 0) Botao("Voltar", { ir(indice - 1) }, Modifier.weight(0.6f), TipoBotao.SoTexto, altura = 68.dp)
+            Botao(if (ultimo) "Terminar" else "Próximo passo", { if (ultimo) onSair() else ir(indice + 1) }, Modifier.weight(1f), altura = 68.dp)
+        }
     }
 }

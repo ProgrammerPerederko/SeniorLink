@@ -1,257 +1,123 @@
 package com.seniorlink.app.ui.screens
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.seniorlink.app.R
 import com.seniorlink.app.data.PerfilIdosoVinculado
 import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.theme.Cores
 
-private val AzulEscuro = Color(0xFF123B63)
-private val AzulPrincipal = Color(0xFF06466B)
-private val VerdeMarca = Color(0xFF159C8C)
-private val FundoCinza = Color(0xFFF6FAFB)
-private val TextoSuave = Color(0xFF52677A)
-private val BordaCard = Color(0xFFD7E3E8)
-
-
+/** Pares de rótulo e valor em um cartão; o que falta aparece como "Não informado". */
 @Composable
-internal fun TelaFichaAprofundadaIdoso(
+internal fun FichaResumida(itens: List<Pair<String, String>>) {
+    Cartao(Modifier.padding(bottom = 16.dp)) {
+        itens.forEachIndexed { i, (rotulo, valor) ->
+            if (i > 0) HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Cores.atual.linha)
+            Texto(rotulo, tamanho = 17.sp, cor = Cores.atual.textoSuave)
+            Texto(valor.ifBlank { "Não informado" }, tamanho = 20.sp, negrito = valor.isNotBlank())
+        }
+    }
+}
+
+/** Formulário único da ficha, usado pelo responsável e pelo próprio idoso. */
+@Composable
+internal fun FormularioFicha(
     idoso: PerfilIdosoVinculado,
-    repositorio: SeniorLinkRepository,
+    titulo: String,
+    subtitulo: String?,
+    editarNome: Boolean,
     onVoltar: () -> Unit,
     onConcluido: () -> Unit
 ) {
     val context = LocalContext.current
-    var idade by remember { mutableStateOf(idoso.idade) }
-    var tipoSanguineo by remember { mutableStateOf(idoso.tipoSanguineo) }
-    var telefone by remember { mutableStateOf(idoso.telefone) }
-    var endereco by remember { mutableStateOf(idoso.endereco) }
-    var condicoesMedicas by remember { mutableStateOf(idoso.condicoesMedicas) }
-    var medicamentos by remember { mutableStateOf(idoso.medicamentos) }
-    var alergias by remember { mutableStateOf(idoso.alergias) }
+    val repositorio = remember { SeniorLinkRepository() }
+    var f by remember(idoso.id) { mutableStateOf(idoso) }
     var salvando by remember { mutableStateOf(false) }
+    fun avisar(texto: String) = Toast.makeText(context, texto, Toast.LENGTH_LONG).show()
 
-    val campoColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = AzulEscuro,
-        unfocusedTextColor = AzulEscuro,
-        cursorColor = VerdeMarca,
-        focusedBorderColor = VerdeMarca,
-        unfocusedBorderColor = BordaCard,
-        focusedLabelColor = VerdeMarca,
-        unfocusedLabelColor = TextoSuave,
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FundoCinza)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_voltar),
-                    contentDescription = "Voltar",
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clickable { if (!salvando) onVoltar() },
-                    contentScale = ContentScale.Fit
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Ficha de ${idoso.nome}",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = AzulPrincipal
-                    )
-                    Text(
-                        text = "Informações clínicas e de segurança",
-                        fontSize = 13.sp,
-                        color = TextoSuave
-                    )
-                }
-            }
-
-            Text("Dados Pessoais e Contato", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = AzulPrincipal)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, BordaCard)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(
-                            value = idade,
-                            onValueChange = { if (it.length <= 3 && it.all { c -> c.isDigit() }) idade = it },
-                            label = { Text("Idade *") },
-                            placeholder = { Text("Ex: 74") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = campoColors
-                        )
-
-                        OutlinedTextField(
-                            value = tipoSanguineo,
-                            onValueChange = { tipoSanguineo = it.uppercase() },
-                            label = { Text("Tipo Sang. *") },
-                            placeholder = { Text("Ex: O+") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = campoColors
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = telefone,
-                        onValueChange = { telefone = it },
-                        label = { Text("Telefone / Contato de Emergência *") },
-                        placeholder = { Text("(11) 99999-9999") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = campoColors
-                    )
-
-                    OutlinedTextField(
-                        value = endereco,
-                        onValueChange = { endereco = it },
-                        label = { Text("Endereço Residencial Completo *") },
-                        placeholder = { Text("Rua, número, bairro e cidade") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = campoColors
-                    )
-                }
-            }
-
-            Text("Histórico Médico e Rotina", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = AzulPrincipal)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, BordaCard)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedTextField(
-                        value = condicoesMedicas,
-                        onValueChange = { condicoesMedicas = it },
-                        label = { Text("Condições Médicas / Doenças Crônicas") },
-                        placeholder = { Text("Ex: Hipertensão, Diabetes, Alzheimer...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = campoColors
-                    )
-
-                    OutlinedTextField(
-                        value = medicamentos,
-                        onValueChange = { medicamentos = it },
-                        label = { Text("Medicamentos de Uso Contínuo") },
-                        placeholder = { Text("Ex: Losartana 50mg (manhã), AAS (almoço)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = campoColors
-                    )
-
-                    OutlinedTextField(
-                        value = alergias,
-                        onValueChange = { alergias = it },
-                        label = { Text("Alergias (Remédios ou Alimentos)") },
-                        placeholder = { Text("Ex: Dipirona, Penicilina ou Nenhuma") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = campoColors
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Button(
-                enabled = !salvando,
-                onClick = {
-                    if (idade.isBlank() || tipoSanguineo.isBlank() || telefone.isBlank() || endereco.isBlank()) {
-                        Toast.makeText(context, "Preencha todos os campos obrigatórios (*).", Toast.LENGTH_SHORT).show()
-                    } else {
-                        salvando = true
-                        repositorio.atualizarFichaCompletaIdoso(
-                            idosoId = idoso.id,
-                            idade = idade,
-                            tipoSanguineo = tipoSanguineo,
-                            condicoesMedicas = condicoesMedicas,
-                            alergias = alergias,
-                            medicamentos = medicamentos,
-                            endereco = endereco,
-                            telefone = telefone,
-                            onSuccess = {
-                                salvando = false
-                                Toast.makeText(context, "Ficha de ${idoso.nome} salva com sucesso!", Toast.LENGTH_SHORT).show()
-                                onConcluido()
-                            },
-                            onError = { msg ->
-                                salvando = false
-                                Toast.makeText(context, "Erro ao salvar: $msg", Toast.LENGTH_LONG).show()
-                            }
-                        )
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = VerdeMarca)
-            ) {
-                if (salvando) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(26.dp))
-                } else {
-                    Text(
-                        text = "Salvar Ficha Completa",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
+    Tela(titulo, subtitulo, onVoltar = onVoltar) {
+        Secao("Dados pessoais")
+        if (editarNome) Campo("Nome *", f.nome, { f = f.copy(nome = it.take(120)) }, maiusculas = KeyboardCapitalization.Words)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Campo("Idade *", f.idade, { t -> f = f.copy(idade = t.filter { it.isDigit() }.take(3)) }, Modifier.weight(0.8f), teclado = KeyboardType.Number)
+            Campo("Sangue *", f.tipoSanguineo, { f = f.copy(tipoSanguineo = it.uppercase().take(8)) }, Modifier.weight(1f), exemplo = "Ex.: O+", maiusculas = KeyboardCapitalization.Characters)
         }
+        Campo("Telefone *", f.telefone, { f = f.copy(telefone = it.take(20)) }, exemplo = "(11) 90000-0000", teclado = KeyboardType.Phone)
+        Campo("Endereço *", f.endereco, { f = f.copy(endereco = it) }, exemplo = "Rua, número, bairro e cidade", umaLinha = false)
+        Secao("Saúde")
+        Campo("Condições médicas", f.condicoesMedicas, { f = f.copy(condicoesMedicas = it) }, exemplo = "Ex.: pressão alta, diabetes", umaLinha = false)
+        Campo("Remédios de uso contínuo", f.medicamentos, { f = f.copy(medicamentos = it) }, exemplo = "Ex.: Losartana 50mg (manhã)", umaLinha = false)
+        Campo("Alergias", f.alergias, { f = f.copy(alergias = it) }, exemplo = "Ex.: dipirona ou nenhuma", umaLinha = false, acaoTeclado = ImeAction.Default)
+        Botao("Salvar ficha", {
+            if (listOf(f.nome, f.idade, f.tipoSanguineo, f.telefone, f.endereco).any { it.isBlank() }) {
+                avisar("Preencha os itens com *. Se não souber o sangue, escreva \"não sei\".")
+            } else {
+                salvando = true
+                repositorio.atualizarFichaCompletaIdoso(
+                    idosoId = f.id, idade = f.idade, tipoSanguineo = f.tipoSanguineo, condicoesMedicas = f.condicoesMedicas,
+                    alergias = f.alergias, medicamentos = f.medicamentos, endereco = f.endereco, telefone = f.telefone,
+                    nome = if (editarNome) f.nome else null,
+                    onSuccess = {
+                        salvando = false
+                        avisar("Ficha salva.")
+                        onConcluido()
+                    },
+                    onError = {
+                        salvando = false
+                        avisar("Não foi possível salvar: $it")
+                    }
+                )
+            }
+        }, altura = 64.dp, carregando = salvando)
+    }
+}
+
+@Composable
+fun PerfilIdosoScreen(onVoltar: () -> Unit) {
+    val context = LocalContext.current
+    val idosoId = remember { Sessao.idosoId(context) }
+    val repositorio = remember { SeniorLinkRepository() }
+    val idoso by remember(idosoId) { repositorio.observarIdoso(idosoId) }.collectAsState(initial = null)
+    var editando by remember { mutableStateOf(false) }
+    val atual = idoso ?: PerfilIdosoVinculado(id = idosoId, nome = Sessao.nomeIdoso(context))
+
+    if (editando) {
+        BackHandler { editando = false }
+        FormularioFicha(atual, "Editar perfil", "Itens com * são obrigatórios.", editarNome = true, onVoltar = { editando = false }) { editando = false }
+    } else {
+        LaunchedEffect(idoso?.nome) { idoso?.nome?.takeIf { it.isNotBlank() }?.let { Sessao.selecionarIdoso(context, idosoId, it) } }
+        PerfilConteudo(atual, onVoltar) { editando = true }
+    }
+}
+
+@Composable
+internal fun PerfilConteudo(idoso: PerfilIdosoVinculado, onVoltar: () -> Unit, onEditar: () -> Unit) {
+    Tela("Meu perfil", onVoltar = onVoltar) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(idoso.nome, tamanho = 76.dp)
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Texto(idoso.nome, tamanho = 24.sp, cor = Cores.atual.titulo, negrito = true)
+                val detalhe = listOfNotNull(idoso.idade.takeIf { it.isNotBlank() }?.let { "$it anos" }, idoso.tipoSanguineo.takeIf { it.isNotBlank() }?.let { "sangue $it" })
+                if (detalhe.isNotEmpty()) Texto(detalhe.joinToString(", "), cor = Cores.atual.textoSuave)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Secao("Dados pessoais", "Editar", onEditar)
+        FichaResumida(listOf("Telefone" to idoso.telefone, "Endereço" to idoso.endereco))
+        Secao("Saúde", "Editar", onEditar)
+        FichaResumida(listOf("Condições" to idoso.condicoesMedicas, "Remédios de uso contínuo" to idoso.medicamentos, "Alergias" to idoso.alergias))
     }
 }

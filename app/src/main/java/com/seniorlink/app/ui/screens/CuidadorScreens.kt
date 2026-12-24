@@ -1,586 +1,196 @@
 package com.seniorlink.app.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.seniorlink.app.R
 import com.seniorlink.app.data.CodigoAcesso
-import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.data.Contato
+import com.seniorlink.app.data.Lembrete
+import com.seniorlink.app.data.PerfilIdosoVinculado
+import com.seniorlink.app.data.Posicao
+import com.seniorlink.app.data.Repeticao
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.location.enderecoDe
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.theme.Cores
 import com.seniorlink.app.ui.viewmodel.CuidadorViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.seniorlink.app.services.iniciarMonitoramentoDeEmergencias
+import com.seniorlink.app.ui.viewmodel.EmergenciaViewModel
+import com.seniorlink.app.ui.viewmodel.LembretesViewModel
+import com.seniorlink.app.util.descreverTempoDecorrido
 
-// ============================================================
-// CORES DO SENIORLINK
-// ============================================================
-
-private val AzulPrincipal = Color(0xFF1764A5)
-private val AzulEscuro = Color(0xFF123B63)
-private val AzulClaro = Color(0xFFEAF4FC)
-
-private val Verde = Color(0xFF079B91)
-private val VerdeClaro = Color(0xFFE8F7F5)
-
-private val Vermelho = Color(0xFFE94B4B)
-
-private val Fundo = Color(0xFFF7F9FC)
-private val Texto = Color(0xFF18334D)
-private val TextoSecundario = Color(0xFF66788A)
-private val Borda = Color(0xFFE1E8EF)
-
-
-// ============================================================
-// ÁREA DO CUIDADOR
-// ============================================================
+internal val abasCuidador = listOf(
+    Aba("Início", R.drawable.il_house),
+    Aba("Agenda", R.drawable.il_calendar_clock),
+    Aba("Mapa", R.drawable.il_map_pin),
+    Aba("Contatos", R.drawable.il_phone),
+    Aba("Guia", R.drawable.il_graduation_cap)
+)
 
 @Composable
-fun CuidadorScreen(
-    onSair: () -> Unit,
-    onAgenda: () -> Unit,
-    onLocalizacao: () -> Unit,
-    onEmergencia: () -> Unit,
-    onOrientacoes: () -> Unit
-) {
+fun CuidadorScreen(onAjustes: () -> Unit) {
     val context = LocalContext.current
-    val escala = SeniorLinkPrefs.escalaFonte
     val viewModel: CuidadorViewModel = viewModel()
-    val vinculados by viewModel.idosos.collectAsState()
-    val idosoAtual by viewModel.idosoAtual.collectAsState()
+    val repositorio = remember { SeniorLinkRepository() }
+    MonitorarEmergencias()
+    MostrarMensagens(viewModel.mensagens)
+
+    val idosos by viewModel.idosos.collectAsState()
+    val idosoEstado by viewModel.idosoAtual.collectAsState()
     val vinculando by viewModel.vinculando.collectAsState()
-    val idosoId = idosoAtual?.id.orEmpty()
-    val nomeRealIdoso = idosoAtual?.nome ?: if (vinculados == null) "Carregando..." else "Nenhum idoso vinculado"
+    var aba by rememberSaveable { mutableIntStateOf(0) }
+    var tela by rememberSaveable { mutableStateOf("abas") }
+    var trocando by remember { mutableStateOf(false) }
+    val idoso = idosoEstado
+    val rodape: @Composable () -> Unit = { BarraAbas(abasCuidador, aba) { aba = it } }
 
-    LaunchedEffect(viewModel) {
-        viewModel.mensagens.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    BackHandler(enabled = tela != "abas" || aba != 0) {
+        if (tela != "abas") tela = "abas" else aba = 0
     }
 
-    val permissaoNotificacao = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
+    when {
+        idosos == null -> Tela { Texto("Carregando…", cor = Cores.atual.textoSuave) }
 
-    var codigo by remember { mutableStateOf("") }
+        idoso == null || tela == "vincular" -> VincularIdosoConteudo(
+            nomeConta = viewModel.nomeDaConta, vinculando = vinculando,
+            onVoltar = if (idoso != null) { { tela = "abas" } } else null,
+            onAjustes = onAjustes,
+            onVincular = { codigo -> viewModel.vincular(codigo) { tela = "abas" } }
+        )
 
-    // Pedidos de ajuda também chegam ao cuidador com o app fechado.
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            permissaoNotificacao.launch(Manifest.permission.POST_NOTIFICATIONS)
+        tela == "emergencia" -> {
+            val emergencia: EmergenciaViewModel = viewModel(key = "emergencia_${idoso.id}") { EmergenciaViewModel(idoso.id) }
+            MostrarMensagens(emergencia.mensagens)
+            val estado by emergencia.estado.collectAsState()
+            val contatos by remember(idoso.id) { repositorio.observarContatos(idoso.id) }.collectAsState(initial = emptyList())
+            val posicao by remember(idoso.id) { repositorio.observarPosicao(idoso.id) }.collectAsState(initial = null)
+            EmergenciaCuidadorConteudo(
+                idoso, estado, contatos,
+                onVoltar = { tela = "abas" },
+                onAvisar = { emergencia.pedirAjuda(idoso.nome, posicao?.latitude, posicao?.longitude) },
+                onAtender = { repositorio.atenderEmergencia(idoso.id) },
+                onEncerrar = emergencia::encerrar,
+                onLigar = { ligarPara(context, it) }
+            )
         }
-        iniciarMonitoramentoDeEmergencias(context)
+
+        aba == 1 -> LembretesScreen("Cuidados de ${idoso.nome.substringBefore(" ")}", quemMarca = viewModel.nomeDaConta, idosoId = idoso.id, mostrarSemana = true, rodape = rodape)
+
+        aba == 2 -> MapaDoIdosoScreen(idoso.id, idoso.nome, idoso.telefone, rodape)
+
+        aba == 3 -> ContatosScreen(
+            "Contatos de ${idoso.nome.substringBefore(" ")}", idosoId = idoso.id,
+            fixo = idoso.telefone.takeIf { it.isNotBlank() }?.let { Contato(nome = idoso.nome, parentesco = "Celular do idoso", telefone = it) },
+            rodape = rodape
+        )
+
+        aba == 4 -> GuiaScreen("Guia do cuidador", rodape = rodape)
+
+        else -> {
+            val agenda: LembretesViewModel = viewModel(key = "lembretes_${idoso.id}") { LembretesViewModel(idoso.id) }
+            val lembretes by agenda.lembretes.collectAsState()
+            val posicao by remember(idoso.id) { repositorio.observarPosicao(idoso.id) }.collectAsState(initial = null)
+            InicioCuidadorConteudo(
+                nomeConta = viewModel.nomeDaConta, idoso = idoso, posicao = posicao,
+                endereco = enderecoDe(posicao?.latitude, posicao?.longitude),
+                lembretes = lembretes.orEmpty(), agora = relogio(),
+                onAjustes = onAjustes, onTrocar = { trocando = true }, onAgenda = { aba = 1 },
+                onMarcar = { agenda.marcar(it, viewModel.nomeDaConta) },
+                onEmergencia = { tela = "emergencia" }, rodape = rodape
+            )
+        }
     }
 
-    fun comIdoso(acao: () -> Unit): () -> Unit = {
-        if (idosoAtual != null) acao()
-        else Toast.makeText(context, "Primeiro vincule um idoso com o código do responsável.", Toast.LENGTH_LONG).show()
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Fundo
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    top = 40.dp,
-                    end = 20.dp,
-                    bottom = 28.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-
-                // ====================================================
-                // CABEÇALHO
-                // ====================================================
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White)
-                                .clickable { onSair() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_voltar),
-                                contentDescription = "Voltar",
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "Área do cuidador",
-                                fontSize = (22 * escala).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AzulEscuro
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Cuidados, rotina e segurança.",
-                                fontSize = (13 * escala).sp,
-                                color = TextoSecundario
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(VerdeClaro),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.icon_cuidador),
-                                contentDescription = "Cuidador",
-                                modifier = Modifier.size(34.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                    }
-                }
-
-                // ====================================================
-                // SAUDAÇÃO
-                // ====================================================
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Olá, cuidador!",
-                        fontSize = (26 * escala).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Texto
-                    )
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = "Acompanhe os principais cuidados do idoso durante o dia.",
-                        fontSize = (15 * escala).sp,
-                        lineHeight = (22 * escala).sp,
-                        color = TextoSecundario
-                    )
-                }
-
-                // ====================================================
-                // PESSOA ACOMPANHADA (NOME REAL DINÂMICO)
-                // ====================================================
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Borda),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(AzulClaro),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.icon_idoso),
-                                    contentDescription = "Idoso",
-                                    modifier = Modifier.size(46.dp),
-                                    contentScale = ContentScale.Fit
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "Pessoa acompanhada",
-                                    fontSize = (12 * escala).sp,
-                                    color = TextoSecundario
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = nomeRealIdoso,
-                                    fontSize = (20 * escala).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AzulEscuro
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Cuidados em andamento",
-                                    fontSize = (13 * escala).sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Verde
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // ====================================================
-                // TROCAR DE IDOSO (QUANDO HÁ MAIS DE UM)
-                // ====================================================
-                val lista = vinculados.orEmpty()
-                if (lista.size > 1) {
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            lista.forEach { idoso ->
-                                val selecionado = idoso.id == idosoId
-                                Surface(
-                                    modifier = Modifier.clickable { viewModel.selecionar(idoso) },
-                                    shape = RoundedCornerShape(50),
-                                    color = if (selecionado) AzulPrincipal else Color.White,
-                                    border = BorderStroke(1.dp, if (selecionado) AzulPrincipal else Borda)
-                                ) {
-                                    Text(
-                                        text = idoso.nome,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selecionado) Color.White else AzulPrincipal
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ====================================================
-                // VINCULAR IDOSO COM CÓDIGO
-                // ====================================================
-                if (vinculados != null) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Borda)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = if (idosoAtual == null) "Vincule o idoso que você acompanha" else "Acompanhar outro idoso",
-                                    fontSize = (16 * escala).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AzulEscuro
-                                )
-                                Text(
-                                    text = "Peça ao responsável o código \"para um cuidador\" e digite abaixo.",
-                                    fontSize = (13 * escala).sp,
-                                    color = TextoSecundario
-                                )
-                                OutlinedTextField(
-                                    value = codigo,
-                                    onValueChange = { novo ->
-                                        val limpo = CodigoAcesso.normalizar(novo)
-                                        if (limpo.length <= CodigoAcesso.TAMANHO) codigo = limpo
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    label = { Text("Código do cuidador") },
-                                    placeholder = { Text("Ex.: ABCD-2345") },
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Ascii,
-                                        capitalization = KeyboardCapitalization.Characters
-                                    ),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                Button(
-                                    enabled = !vinculando,
-                                    onClick = {
-                                        if (!CodigoAcesso.valido(codigo)) {
-                                            Toast.makeText(context, "O código tem ${CodigoAcesso.TAMANHO} letras e números.", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            viewModel.vincular(codigo) { codigo = "" }
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Verde)
-                                ) {
-                                    Text(if (vinculando) "Vinculando..." else "Vincular", fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ====================================================
-                // TÍTULO
-                // ====================================================
-                item {
-                    Text(
-                        text = "Cuidados de hoje",
-                        fontSize = (20 * escala).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Texto
-                    )
-                }
-
-                // ====================================================
-                // AGENDA DE CUIDADOS
-                // ====================================================
-                item {
-                    AcaoCuidadorCard(
-                        titulo = "Agenda de cuidados",
-                        descricao = "Veja os lembretes e tarefas do dia.",
-                        iconRes = R.drawable.ic_lembretes,
-                        fundoIcone = AzulClaro,
-                        escala = escala,
-                        onClick = comIdoso(onAgenda)
-                    )
-                }
-
-                // ====================================================
-                // LOCALIZAÇÃO
-                // ====================================================
-                item {
-                    AcaoCuidadorCard(
-                        titulo = "Localização",
-                        descricao = "Confira a localização do idoso.",
-                        iconRes = R.drawable.ic_localizacao,
-                        fundoIcone = AzulClaro,
-                        escala = escala,
-                        onClick = comIdoso(onLocalizacao)
-                    )
-                }
-
-                // ====================================================
-                // EMERGÊNCIA
-                // ====================================================
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = comIdoso(onEmergencia)),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Vermelho),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color.White.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_emergencia),
-                                    contentDescription = "Emergência",
-                                    modifier = Modifier.size(36.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(16.dp))
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "Emergência",
-                                    fontSize = (19 * escala).sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Acesse rapidamente a função de ajuda.",
-                                    fontSize = (13 * escala).sp,
-                                    lineHeight = (19 * escala).sp,
-                                    color = Color.White.copy(alpha = 0.92f)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // ====================================================
-                // ORIENTAÇÕES
-                // ====================================================
-                item {
-                    AcaoCuidadorCard(
-                        titulo = "Orientações",
-                        descricao = "Aprenda a utilizar os recursos do SeniorLink.",
-                        iconRes = R.drawable.icon_cuidador,
-                        fundoIcone = VerdeClaro,
-                        escala = escala,
-                        onClick = onOrientacoes
-                    )
-                }
-
-                // ====================================================
-                // MENSAGEM
-                // ====================================================
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "O SeniorLink ajuda o cuidador a manter a rotina do idoso mais segura e organizada.",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        fontSize = (13 * escala).sp,
-                        lineHeight = (20 * escala).sp,
-                        color = TextoSecundario
-                    )
-                }
+    if (trocando) {
+        Painel("Quem você acompanha", { trocando = false }) {
+            idosos.orEmpty().forEach {
+                Linha(it.nome, avatar = it.nome, onClick = {
+                    viewModel.selecionar(it)
+                    trocando = false
+                })
             }
-
-            // ====================================================
-            // RODAPÉ
-            // ====================================================
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "SeniorLink",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AzulPrincipal
-                )
-                Text(
-                    text = "  •  Cuidado, autonomia e conexão",
-                    fontSize = 12.sp,
-                    color = TextoSecundario
-                )
-            }
+            Botao("Acompanhar outra pessoa", {
+                trocando = false
+                tela = "vincular"
+            }, tipo = TipoBotao.Secundario, icone = R.drawable.il_plus)
         }
     }
 }
 
-
-// ============================================================
-// CARD DO CUIDADOR
-// ============================================================
+@Composable
+internal fun VincularIdosoConteudo(nomeConta: String, vinculando: Boolean, onVoltar: (() -> Unit)?, onAjustes: () -> Unit, onVincular: (String) -> Unit) {
+    var codigo by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    Tela(if (onVoltar != null) "Acompanhar outra pessoa" else null, onVoltar = onVoltar) {
+        if (onVoltar == null) Saudacao(nomeConta, onAjustes)
+        Texto("Digite o código que o responsável enviou.", cor = Cores.atual.textoSuave)
+        Image(painterResource(R.drawable.icon_cuidador), null, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 14.dp).height(130.dp), contentScale = ContentScale.Fit)
+        Campo(
+            "Código do cuidador", CodigoAcesso.formatar(codigo), { codigo = CodigoAcesso.normalizar(it).take(CodigoAcesso.TAMANHO) },
+            exemplo = "Ex.: ABCD-2345", teclado = KeyboardType.Ascii, maiusculas = KeyboardCapitalization.Characters, acaoTeclado = ImeAction.Done
+        )
+        Botao("Vincular", {
+            if (CodigoAcesso.valido(codigo)) onVincular(codigo)
+            else android.widget.Toast.makeText(context, "O código tem ${CodigoAcesso.TAMANHO} letras e números.", android.widget.Toast.LENGTH_LONG).show()
+        }, icone = R.drawable.il_link, carregando = vinculando)
+        Spacer(Modifier.height(16.dp))
+        Aviso("O responsável gera esse código em Acessos, na opção \"Código para um cuidador\".", R.drawable.il_key_round)
+    }
+}
 
 @Composable
-private fun AcaoCuidadorCard(
-    titulo: String,
-    descricao: String,
-    iconRes: Int,
-    fundoIcone: Color,
-    escala: Float,
-    onClick: () -> Unit
+internal fun InicioCuidadorConteudo(
+    nomeConta: String,
+    idoso: PerfilIdosoVinculado,
+    posicao: Posicao?,
+    endereco: String?,
+    lembretes: List<Lembrete>,
+    agora: Long,
+    onAjustes: () -> Unit,
+    onTrocar: () -> Unit,
+    onAgenda: () -> Unit,
+    onMarcar: (Lembrete) -> Unit,
+    onEmergencia: () -> Unit,
+    rodape: @Composable () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Borda),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(fundoIcone),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = titulo,
-                    modifier = Modifier.size(36.dp),
-                    contentScale = ContentScale.Fit
-                )
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = titulo,
-                    fontSize = (17 * escala).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AzulEscuro
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = descricao,
-                    fontSize = (13 * escala).sp,
-                    lineHeight = (18 * escala).sp,
-                    color = TextoSecundario
-                )
-            }
+    val deHoje = lembretes.filter { Repeticao.valeNoDia(it, agora) }
+    Tela(rodape = rodape) {
+        Saudacao(nomeConta, onAjustes)
+        val onde = posicao?.let { "${endereco ?: "Localização recebida"}, ${descreverTempoDecorrido(it.timestamp, agora)}" }
+        Linha(
+            idoso.nome, listOfNotNull(idoso.idade.takeIf { it.isNotBlank() }?.let { "$it anos" }, onde).joinToString("\n").ifBlank { null },
+            avatar = idoso.nome, onClick = onTrocar, fim = { Texto("Trocar", tamanho = 17.sp, cor = Cores.atual.acao, negrito = true) }
+        )
+        Spacer(Modifier.height(4.dp))
+        Botao("Emergência", onEmergencia, tipo = TipoBotao.Ajuda, icone = R.drawable.il_siren, altura = 64.dp)
+        Spacer(Modifier.height(18.dp))
+        Secao("Cuidados de hoje", "Ver agenda", onAgenda)
+        if (deHoje.isEmpty()) {
+            Texto("Nada marcado para hoje.", Modifier.padding(bottom = 16.dp), cor = Cores.atual.textoSuave)
+        } else {
+            Progresso(deHoje.count { it.concluido }, deHoje.size)
+            deHoje.filter { !it.concluido }.take(3).forEach { CartaoLembrete(it, detalheDoLembrete(it), true, { onMarcar(it) }, onAgenda) }
+        }
+        val atencao = listOfNotNull(
+            idoso.alergias.takeIf { it.isNotBlank() }?.let { "Alergias: $it." },
+            idoso.condicoesMedicas.takeIf { it.isNotBlank() }?.let { "Condições: $it." }
+        )
+        if (atencao.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Aviso(atencao.joinToString(" "), R.drawable.il_heart_pulse, atencao = true)
         }
     }
 }
