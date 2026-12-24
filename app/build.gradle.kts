@@ -19,6 +19,8 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Valor neutro só para o manifesto dos testes; no app, o plugin de secrets troca pela chave real.
+        manifestPlaceholders["MAPS_API_KEY"] = "SEM_CHAVE"
     }
 
     buildTypes {
