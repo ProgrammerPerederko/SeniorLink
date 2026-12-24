@@ -40,6 +40,11 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Os testes de tela desenham os componentes reais, com fonte e ícones do app.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 kotlin {
@@ -98,6 +103,7 @@ dependencies {
     // TESTES
     // =========================================================
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.16")
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)

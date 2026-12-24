@@ -64,7 +64,12 @@
         ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
         "ativo": { ".validate": "newData.isBoolean()" },
         "latitude": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
-        "longitude": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" }
+        "longitude": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "atendentes": {
+          "$uid": {
+            ".validate": "newData.hasChildren(['nome', 'em']) && newData.child('nome').isString() && newData.child('nome').val().length <= 120 && $uid === auth.uid"
+          }
+        }
       }
     },
 

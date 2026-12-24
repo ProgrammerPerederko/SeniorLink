@@ -318,6 +318,23 @@ describe('localização e emergência', () => {
     await assertFails(db(ESTRANHO).ref(`emergencias/${IDOSO}`).update({ ativo: true }));
     await assertFails(db(ESTRANHO).ref(`emergencias/${IDOSO}`).once('value'));
   });
+
+  test('membro avisa que está atendendo só em nome próprio', async () => {
+    await assertSucceeds(
+      db(RESPONSAVEL).ref(`emergencias/${IDOSO}`).set({ ativo: true, idosoId: IDOSO, nomeIdoso: 'Maria', timestamp: AGORA }),
+    );
+    const atendentes = `emergencias/${IDOSO}/atendentes`;
+    await assertSucceeds(db(RESPONSAVEL).ref(`${atendentes}/${RESPONSAVEL}`).set({ nome: 'Ana', em: AGORA }));
+    await assertFails(db(RESPONSAVEL).ref(`${atendentes}/${CUIDADOR}`).set({ nome: 'Júlia', em: AGORA }));
+    await assertFails(db(ESTRANHO).ref(`${atendentes}/${ESTRANHO}`).set({ nome: 'Estranho', em: AGORA }));
+    await assertSucceeds(db(RESPONSAVEL).ref(`emergencias/${IDOSO}`).update({ ativo: false }));
+  });
+
+  test('membro apaga a localização ao parar de compartilhar', async () => {
+    await assertSucceeds(db(RESPONSAVEL).ref(`localizacoes/${IDOSO}`).set({ latitude: -23.5, longitude: -46.5 }));
+    await assertSucceeds(db(RESPONSAVEL).ref(`localizacoes/${IDOSO}`).remove());
+    await assertFails(db(ESTRANHO).ref(`localizacoes/${IDOSO}`).remove());
+  });
 });
 
 describe('ranking', () => {

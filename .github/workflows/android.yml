@@ -81,7 +81,15 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Executar testes unitarios
-        run: ./gradlew test --stacktrace
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Guardar imagens das telas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telas
+          path: app/build/telas
+          if-no-files-found: ignore
 
   regras-firebase:
     name: Security Rules (Firebase Emulator)
