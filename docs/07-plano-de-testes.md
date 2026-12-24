@@ -48,7 +48,7 @@ Validar:
 - login com Google;
 - logout;
 - cadastro/login do cuidador;
-- fluxo legado por PIN do idoso.
+- entrada do idoso por código de acesso.
 
 ## 6. Perfil
 
@@ -131,7 +131,37 @@ Usar duas contas diferentes:
 - alterar manualmente um `idosoId` não deve liberar dados;
 - usuário deslogado não deve gravar dados protegidos.
 
-## 13. Critério de aceite
+## 13. Roteiro com os três perfis
+
+Use dois ou três celulares. Antes, publique `database.rules.json`. Avise a família: os testes de ajuda tocam de verdade.
+
+| # | Quem | Passo | Esperado |
+|---|---|---|---|
+| 1 | Responsável | Adicionar idoso e gerar código | Código de 8 caracteres |
+| 2 | Idoso | Entrar com o código | Início com o nome certo |
+| 3 | Cuidador | Entrar com um código de cuidador | Vê a mesma pessoa |
+| 4 | Responsável | Criar lembrete para daqui a 3 minutos, com o app do idoso fechado | Toca no horário no celular do idoso |
+| 5 | Idoso | Tocar em "Já fiz" | Responsável vê quem fez, também no Histórico |
+| 6 | Idoso | Pedir ajuda e confirmar | Os outros celulares tocam, mesmo com o app fechado |
+| 7 | Cuidador | "Estou atendendo" | Idoso vê o nome de quem atende |
+| 8 | Idoso | Ligar "Perceber quedas" | Explicação e aviso de que não é equipamento médico |
+| 9 | Idoso | Soltar o celular de cerca de 1 metro sobre um colchão e não mexer | Pergunta "Você está bem?"; "Estou bem" cancela |
+| 10 | Idoso | Repetir o 9 sem responder | Em 45 segundos os outros recebem "Possível queda" |
+| 11 | Idoso | Andar 10 minutos com o celular no bolso | Não deve tocar; anotar se tocar |
+| 12 | Idoso | Falar "o que eu tenho hoje" e "ligar para" um contato | Lê os lembretes; abre o telefone com o número |
+| 13 | Responsável | Guardar uma foto e um PDF em Documentos | Cuidador e idoso conseguem abrir |
+| 14 | Responsável | Desligar jogos, contatos e lembretes em "O que pode usar" | Idoso não vê jogos nem botões de editar; a ajuda continua |
+| 15 | Responsável | Remover o cuidador | Cuidador perde o acesso, inclusive aos documentos |
+| 16 | Idoso | Reiniciar o celular | Lembretes tocam; localização volta ao abrir o app |
+| 17 | Responsável | Abrir o Mapa com o app do idoso fechado e a pessoa andando | Posição muda em alguns minutos, com o horário |
+| 18 | Idoso | Abrir e sair de cada jogo, inclusive a paciência | Jogo funciona e "Voltar" retorna à lista |
+| 19 | Idoso | Fazer uma lição e responder "Recebi algo estranho" | Passos avançam; a resposta "Sim" avisa que parece golpe |
+| 20 | Responsável e cuidador | Ler uma etapa do Guia, fechar e abrir o app | Etapa continua concluída |
+| 21 | Todos | Usar o "voltar" do Android em cada tela | Volta uma tela por vez, sem fechar o app de surpresa |
+
+Repita os passos 2, 5, 6 e 12 com letra Extra e alto contraste. Anote modelo do celular, versão do Android e resultado.
+
+## 14. Critério de aceite
 
 Uma funcionalidade só é considerada pronta quando:
 

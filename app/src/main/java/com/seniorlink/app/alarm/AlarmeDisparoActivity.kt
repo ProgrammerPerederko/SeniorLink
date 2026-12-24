@@ -167,7 +167,7 @@ class AlarmeDisparoActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Sem internet o Firebase guarda a marcação e envia depois; não vale prender a tela.
             val gravacao = launch {
-                runCatching { SeniorLinkRepository().marcarLembrete(idosoId, lembrete.id, feito = true, por = nome) }
+                runCatching { SeniorLinkRepository().marcarLembrete(idosoId, lembrete, feito = true, por = nome) }
             }
             kotlinx.coroutines.withTimeoutOrNull(2_000) { gravacao.join() }
             proximo()

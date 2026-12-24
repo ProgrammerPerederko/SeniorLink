@@ -58,7 +58,7 @@ class LembretesViewModel(
 
     fun marcar(lembrete: Lembrete, por: String) {
         viewModelScope.launch {
-            runCatching { repositorio.marcarLembrete(idosoId, lembrete.id, !lembrete.concluido, por) }
+            runCatching { repositorio.marcarLembrete(idosoId, lembrete, !lembrete.concluido, por) }
                 .onFailure { _mensagens.tryEmit("Não foi possível atualizar o lembrete.") }
         }
     }

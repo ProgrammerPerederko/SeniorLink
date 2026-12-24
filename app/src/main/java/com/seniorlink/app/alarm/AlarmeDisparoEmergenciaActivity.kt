@@ -26,6 +26,7 @@ import com.seniorlink.app.MainActivity
 import com.seniorlink.app.R
 import com.seniorlink.app.data.EstadoEmergencia
 import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.tituloDoAlerta
 import com.seniorlink.app.location.enderecoDe
 import com.seniorlink.app.model.SeniorLinkPrefs
 import com.seniorlink.app.ui.components.*
@@ -90,6 +91,7 @@ class AlarmeDisparoEmergenciaActivity : ComponentActivity() {
                     latitude = estado.latitude,
                     longitude = estado.longitude,
                     atendendo = outros,
+                    motivo = estado.motivo,
                     comSom = comSom,
                     onAtender = {
                         // Avisa quem pediu ajuda e abre o painel; o alerta só termina em "Encerrar".
@@ -126,6 +128,7 @@ internal fun AlarmeEmergenciaConteudo(
     latitude: Double?,
     longitude: Double?,
     atendendo: String?,
+    motivo: String,
     comSom: Boolean,
     onAtender: () -> Unit,
     onLigar: () -> Unit,
@@ -143,7 +146,7 @@ internal fun AlarmeEmergenciaConteudo(
             }
         }
         Spacer(Modifier.height(20.dp))
-        Titulo("$nome pediu ajuda", tamanho = 36.sp, cor = Color.White, alinhar = TextAlign.Center)
+        Titulo(tituloDoAlerta(nome, motivo), tamanho = 36.sp, cor = Color.White, alinhar = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Texto(
             endereco ?: if (latitude == null) "Localização a caminho" else "Veja o ponto no mapa",

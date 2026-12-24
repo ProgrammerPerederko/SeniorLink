@@ -58,6 +58,26 @@ O agendamento do lembrete leva o `idosoId` junto ao PendingIntent.
 
 `AlertaBackgroundService` não deve registrar o mesmo conjunto de listeners novamente quando `onStartCommand` for chamado mais de uma vez.
 
+## ADR-012 — Queda confirma antes de avisar
+
+**Decisão:** o sensor só abre a pergunta "Você está bem?". O alerta sai após 45 segundos sem resposta.
+
+**Motivo:** o acelerômetro do celular erra nos dois sentidos. O recurso começa desligado porque gasta bateria.
+
+## ADR-013 — Voz sem IA paga
+
+**Decisão:** reconhecimento de voz do Android e interpretação por palavras no aparelho. O pedido de ajuda por voz ainda exige confirmação na tela.
+
+## ADR-014 — Documentos no Realtime Database
+
+**Decisão:** guardar páginas como JPEG de até cerca de 450 KB, separadas dos dados da lista.
+
+**Motivo:** o Firebase Storage exige plano com cobrança. O plano gratuito tem limite de espaço e tráfego: com muitos usuários, migrar para o Storage.
+
+## ADR-015 — Controles são de interface
+
+**Decisão:** os controles do responsável escondem opções no app do idoso, mas não mudam as permissões do banco. O pedido de ajuda fica sempre liberado.
+
 ## Pendências arquiteturais
 
 - Security Rules por UID;

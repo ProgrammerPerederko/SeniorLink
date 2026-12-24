@@ -75,8 +75,13 @@ fun LembretesScreen(
     }
 
     var emEdicao by remember { mutableStateOf<Lembrete?>(null) }
+    var historico by remember { mutableStateOf(false) }
+    val podeEditar = !aparelhoDoIdoso || controlesDoAparelho().editarLembretes
     val aberto = emEdicao
-    if (aberto != null) {
+    if (historico) {
+        BackHandler { historico = false }
+        HistoricoScreen(idAlvo) { historico = false }
+    } else if (aberto != null) {
         BackHandler { emEdicao = null }
         FormularioLembrete(
             inicial = aberto,
@@ -100,7 +105,9 @@ fun LembretesScreen(
             onNovo = { emEdicao = Lembrete(horario = "08:00") },
             onEditar = { emEdicao = it },
             onMarcar = { viewModel.marcar(it, quemMarca) },
-            rodape = rodape
+            rodape = rodape,
+            podeEditar = podeEditar,
+            onHistorico = if (mostrarSemana) { { historico = true } } else null
         )
     }
 }
@@ -122,7 +129,9 @@ internal fun ListaDeLembretes(
     onNovo: () -> Unit,
     onEditar: (Lembrete) -> Unit,
     onMarcar: (Lembrete) -> Unit,
-    rodape: @Composable () -> Unit
+    rodape: @Composable () -> Unit,
+    podeEditar: Boolean = true,
+    onHistorico: (() -> Unit)? = null
 ) {
     // Na agenda dá para ver outro dia da semana; só o de hoje pode ser marcado.
     var deslocamento by remember { mutableIntStateOf(0) }
@@ -135,7 +144,7 @@ internal fun ListaDeLembretes(
             return@Tela
         }
         if (lembretes.isEmpty()) {
-            SemLembretes(onNovo)
+            if (podeEditar) SemLembretes(onNovo) else Texto("Nada marcado. Quem acompanha você cria os lembretes.", tamanho = 20.sp)
             return@Tela
         }
         if (mostrarSemana) FaixaDaSemana(agora, deslocamento) { deslocamento = it }
@@ -150,15 +159,19 @@ internal fun ListaDeLembretes(
         }
         doDia.forEach { l ->
             val visto = if (deslocamento == 0) l else l.copy(concluido = false)
-            CartaoLembrete(visto, detalheDoLembrete(visto), podeMarcar = deslocamento == 0, { onMarcar(l) }, { onEditar(l) })
+            CartaoLembrete(visto, detalheDoLembrete(visto), podeMarcar = deslocamento == 0, { onMarcar(l) }, if (podeEditar) { { onEditar(l) } } else null)
         }
         if (outros.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Secao("Outros dias")
-            outros.forEach { CartaoLembrete(it, Repeticao.descrever(it), podeMarcar = false, {}, { onEditar(it) }) }
+            outros.forEach { CartaoLembrete(it, Repeticao.descrever(it), podeMarcar = false, {}, if (podeEditar) { { onEditar(it) } } else null) }
         }
         Spacer(Modifier.height(4.dp))
-        Botao("Novo lembrete", onNovo, tipo = if (mostrarSemana) TipoBotao.Principal else TipoBotao.Secundario, icone = R.drawable.il_plus, altura = 64.dp)
+        if (podeEditar) Botao("Novo lembrete", onNovo, tipo = if (mostrarSemana) TipoBotao.Principal else TipoBotao.Secundario, icone = R.drawable.il_plus, altura = 64.dp)
+        if (onHistorico != null) {
+            Spacer(Modifier.height(12.dp))
+            Botao("Ver histórico", onHistorico, tipo = TipoBotao.Secundario, icone = R.drawable.il_history)
+        }
     }
 }
 

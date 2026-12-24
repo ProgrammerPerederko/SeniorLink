@@ -23,8 +23,13 @@ import com.seniorlink.app.R
 import com.seniorlink.app.alarm.AlarmeConteudo
 import com.seniorlink.app.alarm.AlarmeEmergenciaConteudo
 import com.seniorlink.app.alarm.FichaEmergenciaConteudo
+import com.seniorlink.app.alarm.QuedaConteudo
 import com.seniorlink.app.data.AreaSegura
 import com.seniorlink.app.data.Contato
+import com.seniorlink.app.data.Controles
+import com.seniorlink.app.data.CuidadoFeito
+import com.seniorlink.app.data.DiaDeCuidados
+import com.seniorlink.app.data.Documento
 import com.seniorlink.app.data.EstadoEmergencia
 import com.seniorlink.app.data.Esquecimento
 import com.seniorlink.app.data.Lembrete
@@ -187,6 +192,14 @@ class ImagensDasTelasTest {
         salvar("2-22-contas") { JogoDeContas({}, {}) }
         salvar("2-23-caca-palavras") { JogoCacaPalavras({}, {}, semente = 7) }
         salvar("2-27-ficha-bloqueio") { FichaEmergenciaConteudo(maria, contatos, {}, {}) }
+        salvar("2-28-paciencia") { JogoPaciencia({}, {}, semente = 3) }
+        salvar("2-29-queda") { QuedaConteudo(38, {}, {}) }
+        salvar("2-30-falar") { FalarConteudo("o que eu tenho hoje", resumoDoDia(lembretes, agora), {}, {}, {}, ajuda) }
+        salvar("2-31-aprender") { AprenderConteudo({}, {}, {}, ajuda) }
+        salvar("2-32-problema") { LicaoConteudo(solucoes[0], 1, {}, {}, {}) }
+        salvar("2-33-golpe-pergunta") { GolpesConteudo(contatos[0], {}, {}, listOf(false)) }
+        salvar("2-34-golpe-resultado") { GolpesConteudo(contatos[0], {}, {}, List(5) { it == 0 }) }
+        (golpes + solucoes + licoes).forEachIndexed { i, licao -> if (i % 4 == 0) salvar("2-35-licao-$i") { LicaoConteudo(licao, 0, {}, {}, {}) } }
         salvar("2-24-ajustes") { ConfiguracoesScreen({}, {}, {}, {}, {}) }
     }
 
@@ -204,8 +217,17 @@ class ImagensDasTelasTest {
         salvar("3-7-mapa") { MapaDoIdosoConteudo(maria.nome, posicao, "Rua das Acácias, 120", agora, {}, {}, abas(2)) }
         salvar("3-8-sem-sinal") { MapaDoIdosoConteudo(maria.nome, posicao.copy(timestamp = agora - 7_200_000), null, agora, {}, {}, abas(2)) }
         salvar("3-10-acessos") { AcessosConteudo(maria, membros, false, {}, {}, abas(4)) }
-        salvar("3-13-alarme") { AlarmeEmergenciaConteudo("Maria", "Rua das Acácias, 120", -23.5, -46.5, "Júlia", true, {}, {}, {}, {}) }
-        salvar("3-14-guia") { GuiaScreen("Guia do responsável", {}) }
+        salvar("3-13-alarme") { AlarmeEmergenciaConteudo("Maria", "Rua das Acácias, 120", -23.5, -46.5, "Júlia", "queda", true, {}, {}, {}, {}) }
+        val guia = modulosDoGuia("responsavel")
+        salvar("3-14-guia") { GuiaConteudo("Guia do responsável", guia, setOf("rotina"), {}, {}, null) }
+        salvar("3-14b-guia-etapa") { ModuloConteudo(guia[2], {}, {}) }
+        salvar("3-18-controles") { ControlesConteudo("Maria", Controles(jogos = false), {}, {}) }
+        val feitos = listOf(CuidadoFeito("Losartana 50mg", "08:00", "08:04", "Júlia"), CuidadoFeito("AAS no almoço", "12:30", "12:41", "Maria"))
+        salvar("3-19-historico") { HistoricoConteudo(listOf(DiaDeCuidados("2026-12-23", feitos), DiaDeCuidados("2026-12-22", feitos)), agora, {}) }
+        val documento = Documento("1", "Exame de sangue de dezembro", "Exame", agora, "Ana", 2)
+        salvar("3-20-documentos") { DocumentosConteudo("Maria", listOf(documento, documento.copy(tipo = "Receita", nome = "Receita da Losartana")), agora, {}, {}, {}) }
+        salvar("3-21-novo-documento") { NovoDocumentoConteudo("Exame de sangue", "Exame", 2, false, {}, {}, {}, {}, {}, {}, {}) }
+        salvar("3-22-ver-documento") { VerDocumentoConteudo(documento, listOf(Bitmap.createBitmap(300, 420, Bitmap.Config.ARGB_8888)), false, {}, {}) }
         val esquecidos = listOf(
             Esquecimento("1", "Remédio", "Losartana 50mg, das 08:00", agora, automatico = true),
             Esquecimento("2", "Refeição", "Não almoçou", agora - 70_000_000, "Júlia")
@@ -215,7 +237,7 @@ class ImagensDasTelasTest {
         salvar("3-17-area") { AreaSeguraConteudo("Maria", AreaSegura(-23.5, -46.5, 2000), posicao, "Rua das Acácias, 120", null, {}, {}) }
         salvar("4-1-vincular") { VincularIdosoConteudo("Júlia", false, null, {}, {}) }
         salvar("4-2-cuidador") {
-            InicioCuidadorConteudo("Júlia", maria, posicao, "Rua das Acácias, 120", lembretes, agora, {}, {}, {}, {}, {}, {}, { BarraAbas(abasCuidador, 0) {} })
+            InicioCuidadorConteudo("Júlia", maria, posicao, "Rua das Acácias, 120", lembretes, agora, {}, {}, {}, {}, {}, {}, {}, { BarraAbas(abasCuidador, 0) {} })
         }
         salvar("4-4-emergencia") { EmergenciaCuidadorConteudo(maria, EstadoEmergencia(), contatos, {}, {}, {}, {}, {}) }
     }

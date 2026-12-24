@@ -29,6 +29,7 @@ private data class Jogo(val id: String, val nome: String, val apoio: String, val
 
 private val jogos = listOf(
     Jogo("memoria", "Memória", "Encontre os pares iguais", R.drawable.il_layers),
+    Jogo("paciencia", "Paciência", "O jogo de cartas clássico", R.drawable.il_spade),
     Jogo("caca", "Caça-palavras", "Ache as palavras na grade", R.drawable.il_type),
     Jogo("ditados", "Ditados populares", "Complete a frase", R.drawable.il_quote),
     Jogo("intruso", "Achar o intruso", "Qual não combina?", R.drawable.il_search_x),
@@ -53,10 +54,16 @@ fun JogosScreen(onVoltar: () -> Unit, rodape: @Composable () -> Unit) {
     val sair = { aberto = null }
     BackHandler(enabled = aberto != null, onBack = sair)
 
+    if (!controlesDoAparelho().jogos) {
+        Tela("Jogos", onVoltar = onVoltar, rodape = rodape) { Aviso("Quem acompanha você deixou os jogos desligados por enquanto.") }
+        return
+    }
+
     when (aberto) {
         null -> MenuDeJogos(ranking, onVoltar, { aberto = "placar" }, { aberto = it }, rodape)
         "placar" -> PlacarConteudo(ranking, sair)
         "memoria" -> JogoDaMemoria(sair, pontuar)
+        "paciencia" -> JogoPaciencia(sair, pontuar)
         "caca" -> JogoCacaPalavras(sair, pontuar)
         "ditados" -> JogoDitados(sair, pontuar)
         "intruso" -> JogoIntruso(sair, pontuar)

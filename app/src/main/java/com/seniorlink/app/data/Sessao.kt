@@ -23,6 +23,7 @@ object Sessao {
     private const val KEY_ID_IDOSO = "id_idoso"
     private const val KEY_NOME_IDOSO = "nome_idoso"
     private const val KEY_FICHA_BLOQUEIO = "ficha_no_bloqueio"
+    private const val KEY_QUEDA = "detecta_queda"
     private const val KEY_COMPARTILHA = "compartilha_localizacao"
 
     private fun prefs(context: Context) =
@@ -63,6 +64,13 @@ object Sessao {
         prefs(context).edit { putBoolean(KEY_FICHA_BLOQUEIO, ligada) }
     }
 
+    /** Detecção de queda neste aparelho; gasta mais bateria, então começa desligada. */
+    fun detectaQueda(context: Context): Boolean = prefs(context).getBoolean(KEY_QUEDA, false)
+
+    fun definirDeteccaoDeQueda(context: Context, ligada: Boolean) {
+        prefs(context).edit { putBoolean(KEY_QUEDA, ligada) }
+    }
+
     /** Apaga os dados da sessão, preservando preferências como tamanho de fonte. */
     fun limpar(context: Context) {
         prefs(context).edit {
@@ -70,6 +78,7 @@ object Sessao {
             remove(KEY_ID_IDOSO)
             remove(KEY_NOME_IDOSO)
             remove(KEY_COMPARTILHA)
+            remove(KEY_QUEDA)
             remove(KEY_FICHA_BLOQUEIO)
             remove("idoso_id")
             remove("email_responsavel")

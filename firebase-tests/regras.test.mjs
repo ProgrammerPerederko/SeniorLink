@@ -330,6 +330,32 @@ describe('localização e emergência', () => {
     await assertSucceeds(db(RESPONSAVEL).ref(`emergencias/${IDOSO}`).update({ ativo: false }));
   });
 
+  test('documentos só para quem é membro e dentro dos limites', async () => {
+    const meta = { nome: 'Exame', tipo: 'Exame', em: Date.now(), por: 'Ana', paginas: 1 };
+    const pagina = (uid) => db(uid).ref(`documentos_paginas/${IDOSO}/d1/p0`);
+    await assertSucceeds(pagina(RESPONSAVEL).set('abc'));
+    await assertSucceeds(db(RESPONSAVEL).ref(`documentos/${IDOSO}/d1`).set(meta));
+    await assertSucceeds(pagina(RESPONSAVEL).once('value'));
+    await assertFails(pagina(ESTRANHO).once('value'));
+    await assertFails(pagina(ESTRANHO).set('abc'));
+    await assertFails(db(ESTRANHO).ref(`documentos/${IDOSO}`).once('value'));
+    await assertFails(db(ESTRANHO).ref(`documentos/${IDOSO}/d2`).set(meta));
+    await assertFails(db(RESPONSAVEL).ref(`documentos/${IDOSO}/d3`).set({ ...meta, paginas: 11 }));
+    await assertFails(db(RESPONSAVEL).ref(`documentos_paginas/${IDOSO}/d1/outra`).set('abc'));
+    await assertFails(db(RESPONSAVEL).ref(`documentos_paginas/${IDOSO}/d1/p1`).set('x'.repeat(900001)));
+    await assertSucceeds(db(RESPONSAVEL).ref(`documentos_paginas/${IDOSO}/d1`).remove());
+    await assertSucceeds(db(RESPONSAVEL).ref(`documentos/${IDOSO}/d1`).remove());
+  });
+
+  test('marcar lembrete grava o histórico na mesma operação', async () => {
+    const mudanca = {
+      'lembretes/l1/concluido': true,
+      'historico/2026-12-24/l1': { titulo: 'Losartana', horario: '08:00', hora: '08:04', por: 'Ana' },
+    };
+    await assertSucceeds(db(RESPONSAVEL).ref(`usuarios/${IDOSO}`).update(mudanca));
+    await assertFails(db(ESTRANHO).ref(`usuarios/${IDOSO}`).update(mudanca));
+  });
+
   test('esquecimentos e área só para quem é membro', async () => {
     const base = `usuarios/${IDOSO}`;
     const registro = { tipo: 'Remédio', texto: 'Losartana', em: Date.now(), por: 'Ana', automatico: false };

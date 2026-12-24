@@ -58,6 +58,26 @@
       }
     },
 
+    "documentos": {
+      "$idosoId": {
+        ".read": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+        "$documento": {
+          ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+          ".validate": "newData.hasChildren(['nome', 'tipo', 'em', 'paginas']) && newData.child('nome').isString() && newData.child('nome').val().length > 0 && newData.child('nome').val().length <= 80 && newData.child('paginas').isNumber() && newData.child('paginas').val() >= 1 && newData.child('paginas').val() <= 10"
+        }
+      }
+    },
+
+    "documentos_paginas": {
+      "$idosoId": {
+        ".read": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+        "$documento": {
+          ".write": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
+          "$pagina": { ".validate": "$pagina.matches(/^p[0-9]$/) && newData.isString() && newData.val().length <= 900000" }
+        }
+      }
+    },
+
     "emergencias": {
       "$idosoId": {
         ".read": "auth != null && root.child('usuarios').child($idosoId).child('membros').child(auth.uid).exists()",
@@ -65,6 +85,7 @@
         "ativo": { ".validate": "newData.isBoolean()" },
         "latitude": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
         "longitude": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "motivo": { ".validate": "newData.isString() && newData.val().length <= 40" },
         "atendentes": {
           "$uid": {
             ".validate": "newData.hasChildren(['nome', 'em']) && newData.child('nome').isString() && newData.child('nome').val().length <= 120 && $uid === auth.uid"

@@ -29,6 +29,7 @@ import com.seniorlink.app.data.Posicao
 import com.seniorlink.app.data.descreverRaio
 import com.seniorlink.app.data.foraDaArea
 import com.seniorlink.app.data.semSinalRecente
+import com.seniorlink.app.data.tituloDoAlerta
 import com.seniorlink.app.data.SeniorLinkRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,9 +133,9 @@ class AlertaBackgroundService : Service() {
                     // alerta antigo; depois, toca na transição inativo -> ativo.
                     val anterior = estavaAtivo
                     if (estado.ativo && anterior == false) {
-                        avisarEmergencia(idoso.id, estado.nomeIdoso.ifBlank { idoso.nome })
+                        avisarEmergencia(idoso.id, estado.nomeIdoso.ifBlank { idoso.nome }, estado.motivo)
                     } else if (estado.ativo && anterior == null && recente(estado.timestamp)) {
-                        avisarEmergencia(idoso.id, estado.nomeIdoso.ifBlank { idoso.nome })
+                        avisarEmergencia(idoso.id, estado.nomeIdoso.ifBlank { idoso.nome }, estado.motivo)
                     }
                     if (!estado.ativo || estado.atendentes.containsKey(FirebaseAuth.getInstance().currentUser?.uid.orEmpty())) {
                         getSystemService(NotificationManager::class.java)?.cancel(idoso.id.hashCode())
@@ -185,7 +186,7 @@ class AlertaBackgroundService : Service() {
     private fun recente(timestamp: Long): Boolean =
         timestamp > 0 && System.currentTimeMillis() - timestamp < 10 * 60 * 1000
 
-    private fun avisarEmergencia(idosoId: String, nomeIdoso: String) {
+    private fun avisarEmergencia(idosoId: String, nomeIdoso: String, motivo: String) {
         val intent = Intent(this, AlarmeDisparoEmergenciaActivity::class.java).apply {
             putExtra("IDOSO_ID", idosoId)
             putExtra("NOME_IDOSO", nomeIdoso)
@@ -198,7 +199,7 @@ class AlertaBackgroundService : Service() {
 
         val notificacao = NotificationCompat.Builder(this, CANAL_EMERGENCIA)
             .setSmallIcon(R.drawable.il_siren)
-            .setContentTitle("🚨 $nomeIdoso pediu ajuda!")
+            .setContentTitle("🚨 ${tituloDoAlerta(nomeIdoso, motivo)}")
             .setContentText("Toque para ver a localização e atender.")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
