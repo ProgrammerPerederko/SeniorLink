@@ -10,207 +10,102 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ServerValue
 import com.seniorlink.app.BuildConfig
+import com.seniorlink.app.data.Sessao
 
 /**
- * Responsável pela captura e publicação da localização do dispositivo.
- *
- * Em produção, a publicação remota usa exclusivamente o UID do Firebase Auth.
- * Em debug, o ID do idoso salvo localmente pode ser usado para testar o fluxo
- * atual por PIN antes da migração definitiva para autenticação Firebase.
+ * Captura a localização do aparelho e, quando [idosoId] é informado, publica em
+ * `localizacoes/{idosoId}`. As Security Rules só aceitam a gravação de membros
+ * daquele idoso. Com [idosoId] vazio, a posição é usada apenas na tela.
  */
 class LocationRepository(
     context: Context,
-    private val legacyUserId: String? = null
+    private val idosoId: String = ""
 ) {
 
     companion object {
         private const val TAG = "SeniorLinkLocation"
     }
 
-    private val fusedLocationClient: FusedLocationProviderClient =
-        LocationServices.getFusedLocationProviderClient(context)
+    private val contexto = context.applicationContext
 
-    private val database =
-        FirebaseDatabase.getInstance()
+    private val fusedLocationClient: FusedLocationProviderClient =
+        LocationServices.getFusedLocationProviderClient(context.applicationContext)
 
     private fun locationRef() =
-        FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
-            database.getReference("localizacoes").child(uid)
-        } ?: if (BuildConfig.DEBUG) {
-            val debugId = legacyUserId
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?: "idoso_teste"
-
-            database.getReference("localizacoes").child(debugId)
-        } else {
-            null
+        idosoId.trim().takeIf { it.isNotBlank() }?.let {
+            FirebaseDatabase.getInstance().getReference("localizacoes").child(it)
         }
 
-    private val diagnosticRef =
-        database
-            .getReference("diagnostico")
-            .child("localizacao")
-
     private val locationRequest =
-        LocationRequest.Builder(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            10_000L
-        )
+        LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
             .setMinUpdateIntervalMillis(5_000L)
             .build()
 
     private var onLocationUpdated: ((Location) -> Unit)? = null
+    private var atualizando = false
 
-    private val locationCallback =
-        object : LocationCallback() {
-
-            override fun onLocationResult(
-                result: LocationResult
-            ) {
-
-                val location =
-                    result.lastLocation
-                        ?: return
-
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Localização recebida")
-                }
-
-                salvarLocalizacao(location)
-
-                onLocationUpdated?.invoke(location)
-            }
+    private val locationCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            val location = result.lastLocation ?: return
+            salvarLocalizacao(location)
+            onLocationUpdated?.invoke(location)
         }
+    }
 
     @SuppressLint("MissingPermission")
-    fun iniciarAtualizacao(
-        onLocationUpdated: (Location) -> Unit
-    ) {
-
-        this.onLocationUpdated =
-            onLocationUpdated
-
-        Log.d(
-            TAG,
-            "Iniciando atualização de localização"
-        )
-
-        testarConexaoFirebase()
+    fun iniciarAtualizacao(onLocationUpdated: (Location) -> Unit) {
+        this.onLocationUpdated = onLocationUpdated
+        if (atualizando) return
+        atualizando = true
 
         fusedLocationClient.lastLocation
             .addOnSuccessListener { location ->
-
                 if (location != null) {
-
-                    Log.d(
-                        TAG,
-                        "Última localização encontrada"
-                    )
-
                     salvarLocalizacao(location)
-
-                    onLocationUpdated(location)
-
-                } else {
-
-                    Log.d(
-                        TAG,
-                        "Última localização ainda não disponível"
-                    )
+                    this.onLocationUpdated?.invoke(location)
                 }
             }
+            .addOnFailureListener { erro -> Log.e(TAG, "Erro ao obter última localização", erro) }
+
+        fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, null)
             .addOnFailureListener { erro ->
-
-                Log.e(
-                    TAG,
-                    "Erro ao obter última localização",
-                    erro
-                )
+                atualizando = false
+                Log.e(TAG, "Erro ao iniciar atualizações", erro)
             }
+    }
 
-        fusedLocationClient.requestLocationUpdates(
-            locationRequest,
-            locationCallback,
-            null
-        )
-            .addOnSuccessListener {
-
-                Log.d(
-                    TAG,
-                    "Atualizações de localização iniciadas"
-                )
-            }
-            .addOnFailureListener { erro ->
-
-                Log.e(
-                    TAG,
-                    "Erro ao iniciar atualizações",
-                    erro
-                )
-            }
+    /** Última posição conhecida, para o pedido de ajuda já sair com o local. */
+    @SuppressLint("MissingPermission")
+    fun ultimaPosicao(aoReceber: (Location?) -> Unit) {
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { aoReceber(it) }
+            .addOnFailureListener { aoReceber(null) }
     }
 
     fun pararAtualizacao() {
-
-        fusedLocationClient.removeLocationUpdates(
-            locationCallback
-        )
-
+        fusedLocationClient.removeLocationUpdates(locationCallback)
         onLocationUpdated = null
-
-        Log.d(
-            TAG,
-            "Atualização de localização parada"
-        )
+        atualizando = false
     }
 
-    private fun testarConexaoFirebase() {
-
-        val dados = mapOf(
-            "status" to "conexao_iniciada",
-            "timestamp" to System.currentTimeMillis()
-        )
-
-        if (!BuildConfig.DEBUG) {
-            return
-        }
-
-        diagnosticRef
-            .setValue(dados)
-            .addOnSuccessListener {
-                Log.d(TAG, "Firebase conectado e gravação de teste realizada")
-            }
-            .addOnFailureListener { erro ->
-                Log.e(TAG, "ERRO AO GRAVAR NO FIREBASE", erro)
-            }
-    }
-
-    private fun salvarLocalizacao(
-        location: Location
-    ) {
+    private fun salvarLocalizacao(location: Location) {
+        val ref = locationRef() ?: return
+        if (!Sessao.compartilhaLocalizacao(contexto)) return
 
         val dados = mapOf(
             "latitude" to location.latitude,
             "longitude" to location.longitude,
             "precisao" to location.accuracy.toDouble(),
-            "timestamp" to System.currentTimeMillis()
+            "timestamp" to ServerValue.TIMESTAMP
         )
 
-        val ref = locationRef() ?: return
-
-        ref
-            .setValue(dados)
+        ref.setValue(dados)
+            .addOnFailureListener { erro -> Log.e(TAG, "Erro ao salvar localização", erro) }
             .addOnSuccessListener {
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Localização salva no Firebase")
-                }
-            }
-            .addOnFailureListener { erro ->
-                Log.e(TAG, "ERRO AO SALVAR LOCALIZAÇÃO NO FIREBASE", erro)
+                if (BuildConfig.DEBUG) Log.d(TAG, "Localização publicada")
             }
     }
 }

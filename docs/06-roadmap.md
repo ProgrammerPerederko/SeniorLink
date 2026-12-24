@@ -46,7 +46,7 @@
 - [ ] Vínculo Responsável → Idoso por UID
 - [ ] Vínculo Cuidador → Idoso por UID
 - [ ] Autenticação definitiva do Idoso
-- [ ] Remover PIN remoto
+- [x] Remover PIN remoto
 - [ ] Remover idoso_teste
 - [ ] Testar acesso cruzado
 

@@ -1,0 +1,14 @@
+{
+  "name": "seniorlink-firebase-tests",
+  "private": true,
+  "description": "Testes das Security Rules do Realtime Database no Firebase Emulator",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --config ../firebase.json --only database --project demo-seniorlink \"node --test regras.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.0.0"
+  }
+}

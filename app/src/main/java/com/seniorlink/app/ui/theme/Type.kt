@@ -1,34 +1,33 @@
 package com.seniorlink.app.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import com.seniorlink.app.R
 
-// Set of Material typography styles to start with
+/** Atkinson Hyperlegible: criada pelo Braille Institute para leitores com baixa visão. */
+val Atkinson = FontFamily(
+    Font(R.font.atkinson_regular, FontWeight.Normal),
+    Font(R.font.atkinson_bold, FontWeight.Bold)
+)
+
+private val base = Typography()
+
 val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
+    displayLarge = base.displayLarge.copy(fontFamily = Atkinson),
+    displayMedium = base.displayMedium.copy(fontFamily = Atkinson),
+    displaySmall = base.displaySmall.copy(fontFamily = Atkinson),
+    headlineLarge = base.headlineLarge.copy(fontFamily = Atkinson),
+    headlineMedium = base.headlineMedium.copy(fontFamily = Atkinson),
+    headlineSmall = base.headlineSmall.copy(fontFamily = Atkinson),
+    titleLarge = base.titleLarge.copy(fontFamily = Atkinson),
+    titleMedium = base.titleMedium.copy(fontFamily = Atkinson),
+    titleSmall = base.titleSmall.copy(fontFamily = Atkinson),
+    bodyLarge = base.bodyLarge.copy(fontFamily = Atkinson),
+    bodyMedium = base.bodyMedium.copy(fontFamily = Atkinson),
+    bodySmall = base.bodySmall.copy(fontFamily = Atkinson),
+    labelLarge = base.labelLarge.copy(fontFamily = Atkinson),
+    labelMedium = base.labelMedium.copy(fontFamily = Atkinson),
+    labelSmall = base.labelSmall.copy(fontFamily = Atkinson)
 )

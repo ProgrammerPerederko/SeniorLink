@@ -19,6 +19,8 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Valor neutro só para o manifesto dos testes; no app, o plugin de secrets troca pela chave real.
+        manifestPlaceholders["MAPS_API_KEY"] = "SEM_CHAVE"
     }
 
     buildTypes {
@@ -39,6 +41,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // Os testes de tela desenham os componentes reais, com fonte e ícones do app.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
     }
 }
 
@@ -66,7 +74,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
-    implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
@@ -79,9 +86,6 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-
-    implementation(libs.material)
-    implementation(libs.androidx.viewpager2)
 
     // =========================================================
     // FIREBASE
@@ -102,6 +106,7 @@ dependencies {
     // TESTES
     // =========================================================
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.16")
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)

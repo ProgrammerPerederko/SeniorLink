@@ -1,588 +1,258 @@
 package com.seniorlink.app.ui.screens
 
 import android.Manifest
-import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
-import com.seniorlink.app.data.FirestoreRepository
+import com.seniorlink.app.R
+import com.seniorlink.app.alarm.HorarioLembrete
+import com.seniorlink.app.alarm.LembreteScheduler
+import com.seniorlink.app.data.Lembrete
+import com.seniorlink.app.data.Repeticao
+import com.seniorlink.app.data.SeniorLinkRepository
+import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.location.LocationRepository
-import com.seniorlink.app.model.SeniorLinkPrefs
+import com.seniorlink.app.ui.components.*
+import com.seniorlink.app.ui.theme.Cores
+import com.seniorlink.app.ui.viewmodel.LembretesViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-private val AzulMarca = Color(0xFF1764A5)
-private val AzulMarinho = Color(0xFF123B63)
-private val TurquesaMarca = Color(0xFF079B91)
-private val AzulSuave = Color(0xFFEAF3FB)
-private val TurquesaSuave = Color(0xFFE6F6F4)
-private val VermelhoAlerta = Color(0xFFD63636)
-private val VermelhoSuave = Color(0xFFFDF2F2)
-private val VermelhoBorda = Color(0xFFF5C6C6)
-private val FundoTela = Color(0xFFF4F7FA)
-private val Branco = Color.White
-private val TextoPrincipal = Color(0xFF132D46)
-private val TextoSuave = Color(0xFF5D7285)
-private val BordaSutil = Color(0xFFDCE5EE)
+internal fun temPermissaoDeLocalizacao(context: android.content.Context): Boolean =
+    listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
 @Composable
-fun HomeScreen(
-    onNavigate: (String) -> Unit
-) {
+fun HomeScreen(onNavigate: (String) -> Unit, onAcessoRemovido: () -> Unit = {}) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("seniorlink_prefs", Context.MODE_PRIVATE) }
+    val idosoId = remember { Sessao.idosoId(context) }
+    val repositorio = remember { SeniorLinkRepository() }
+    val localizacao = remember(idosoId) { LocationRepository(context, idosoId) }
+    val viewModel: LembretesViewModel = viewModel(key = "lembretes_$idosoId") { LembretesViewModel(idosoId) }
+    MostrarMensagens(viewModel.mensagens)
 
-    val escala = SeniorLinkPrefs.escalaFonte
-    val altoContraste = SeniorLinkPrefs.altoContraste
+    val idoso by remember(idosoId) { repositorio.observarIdoso(idosoId) }.collectAsState(initial = null)
+    val nome = idoso?.nome?.ifBlank { null } ?: Sessao.nomeIdoso(context)
+    val lembretes by viewModel.lembretes.collectAsState()
+    val ranking by remember { repositorio.observarRanking() }.collectAsState(initial = emptyList())
+    val uid = remember { FirebaseAuth.getInstance().currentUser?.uid }
 
-    val fundoAtual = if (altoContraste) Color.Black else FundoTela
-    val cardFundo = if (altoContraste) Color(0xFF1A1A1A) else Branco
-    val textoTituloAtual = if (altoContraste) Color.Yellow else AzulMarinho
-    val textoSecundarioAtual = if (altoContraste) Color.White else TextoSuave
+    // Mantém os alarmes do aparelho em dia sempre que a lista do banco mudar.
+    LaunchedEffect(lembretes) {
+        lembretes?.let { LembreteScheduler.sincronizar(context, idosoId, it) }
+    }
 
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !altoContraste
-            }
+    var temGps by remember { mutableStateOf(temPermissaoDeLocalizacao(context)) }
+    val pedirGps = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        temGps = temPermissaoDeLocalizacao(context)
+    }
+    LaunchedEffect(Unit) {
+        if (!temGps) pedirGps.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    // Ao voltar das configurações do sistema, confere de novo a permissão.
+    val dono = LocalLifecycleOwner.current
+    DisposableEffect(dono) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) temGps = temPermissaoDeLocalizacao(context)
         }
+        dono.lifecycle.addObserver(observador)
+        onDispose { dono.lifecycle.removeObserver(observador) }
+    }
+    DisposableEffect(temGps, idosoId) {
+        if (temGps && idosoId.isNotBlank()) localizacao.iniciarAtualizacao { }
+        onDispose { localizacao.pararAtualizacao() }
     }
 
-    val idosoId = remember {
-        prefs.getString("id_idoso", null)
-            ?: prefs.getString("idoso_id", null)
-            ?: FirebaseAuth.getInstance().currentUser?.uid
-            ?: ""
-    }
-
-    val locationRepo = remember(idosoId) {
-        LocationRepository(context, legacyUserId = idosoId)
-    }
-
-    var nomeRealIdoso by remember { mutableStateOf("Carregando...") }
-    LaunchedEffect(idosoId) {
-        if (idosoId.isNotBlank()) {
-            FirebaseDatabase.getInstance().getReference("usuarios").child(idosoId).child("nome")
-                .addListenerForSingleValueEvent(object : ValueEventListener {
-                    override fun onDataChange(snapshot: DataSnapshot) {
-                        val nomeDb = snapshot.getValue(String::class.java)
-                        if (!nomeDb.isNullOrBlank()) {
-                            nomeRealIdoso = nomeDb
-                        } else {
-                            nomeRealIdoso = prefs.getString("nome_idoso", null) ?: "Usuário"
-                        }
-                    }
-                    override fun onCancelled(error: DatabaseError) {
-                        nomeRealIdoso = "Usuário"
-                    }
-                })
-        }
-    }
-
-    var gpsNegado by remember { mutableStateOf(false) }
-
-    fun iniciarEnvioLocalizacao() {
-        if (idosoId.isBlank()) return
-        locationRepo.iniciarAtualizacao { }
-    }
-
-    val permissaoGpsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissoes ->
-        val concedida = permissoes[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                permissoes[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (concedida) {
-            gpsNegado = false
-            iniciarEnvioLocalizacao()
-        } else {
-            gpsNegado = true
-        }
-    }
-
-    LaunchedEffect(idosoId) {
-        val uid = idosoId.ifBlank { "idoso_teste" }
-        SeniorLinkPrefs.carregarPerfilDoRealtimeDatabase(uid)
-
-        val temFina = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val temAproximada = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-        if (temFina || temAproximada) {
-            gpsNegado = false
-            iniciarEnvioLocalizacao()
-        } else {
-            permissaoGpsLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { locationRepo.pararAtualizacao() }
-    }
-
-    val firestoreRepo = remember { FirestoreRepository() }
-    val lembretes by firestoreRepo.observarLembretesPorIdoso(idosoId).collectAsState(initial = emptyList())
-
-    val primeiroNome = remember(nomeRealIdoso) {
-        nomeRealIdoso.split(" ").firstOrNull()?.takeIf { it.isNotBlank() } ?: "Usuário"
-    }
-
-    val saudacaoPeriodo = remember {
-        val hora = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when (hora) {
-            in 5..11 -> "Bom dia"
-            in 12..17 -> "Boa tarde"
-            else -> "Boa noite"
-        }
-    }
-
-    val dataHoje = remember {
-        val formato = SimpleDateFormat("EEEE, dd 'de' MMMM", Locale.forLanguageTag("pt-BR"))
-        formato.format(Calendar.getInstance().time).replaceFirstChar { it.uppercase() }
-    }
-
-    Scaffold(
-        containerColor = fundoAtual,
-        bottomBar = {
-            FooterSeniorLink(cardFundo = cardFundo, textoSecundario = textoSecundarioAtual)
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-        ) {
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = dataHoje,
-                        fontSize = (14 * escala).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TurquesaMarca
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "$saudacaoPeriodo, $primeiroNome",
-                        fontSize = (26 * escala).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textoTituloAtual
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Surface(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable { onNavigate("configuracoes") },
-                    shape = CircleShape,
-                    color = cardFundo,
-                    border = BorderStroke(1.dp, BordaSutil),
-                    shadowElevation = 2.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(text = "⚙️", fontSize = 20.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                AvatarIniciaisIdoso(
-                    nome = nomeRealIdoso,
-                    altoContraste = altoContraste,
-                    onClick = { onNavigate("perfil") }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = "O que você deseja acessar agora?",
-                fontSize = (16 * escala).sp,
-                color = textoSecundarioAtual
+    InicioIdosoConteudo(
+        nome = nome,
+        lembretes = lembretes.orEmpty(),
+        estrelas = ranking.firstOrNull { it.uid == uid }?.pontos ?: 0,
+        localizacaoLigada = temGps,
+        agora = System.currentTimeMillis(),
+        onNavigate = onNavigate,
+        onFeito = { viewModel.marcar(it, nome.substringBefore(" ")) },
+        onLigarLocalizacao = {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             )
+        }
+    )
 
-            if (gpsNegado) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                            context.startActivity(intent)
-                        },
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFFFFF4E5),
-                    border = BorderStroke(1.5.dp, Color(0xFFB25E09))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("⚠️", fontSize = 24.sp)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Localização desativada",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = (15 * escala).sp,
-                                color = Color(0xFFB25E09)
-                            )
-                            Text(
-                                text = "Toque aqui para liberar o GPS nas permissões.",
-                                fontSize = (13 * escala).sp,
-                                color = TextoPrincipal
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            CardAgendaHoje(
-                proximoLembrete = lembretes.firstOrNull()?.let {
-                    if (it.horario.isNotBlank()) "${it.horario} — ${it.titulo}" else it.titulo
-                },
-                totalLembretes = lembretes.size,
-                escala = escala,
-                cardFundo = cardFundo,
-                textoTitulo = textoTituloAtual,
-                textoSecundario = textoSecundarioAtual,
-                onClick = { onNavigate("lembretes") }
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                CardMenuPrincipal(
-                    titulo = "Lembretes",
-                    subtitulo = "Seus horários",
-                    iconeEmoji = "⏰",
-                    fundoIcone = AzulSuave,
-                    escala = escala,
-                    cardFundo = cardFundo,
-                    textoTitulo = textoTituloAtual,
-                    textoSecundario = textoSecundarioAtual,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate("lembretes") }
-                )
-
-                CardMenuPrincipal(
-                    titulo = "Contatos",
-                    subtitulo = "Ligar para família",
-                    iconeEmoji = "📞",
-                    fundoIcone = TurquesaSuave,
-                    escala = escala,
-                    cardFundo = cardFundo,
-                    textoTitulo = textoTituloAtual,
-                    textoSecundario = textoSecundarioAtual,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onNavigate("contatos") }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            CardJogosIdentidade(
-                escala = escala,
-                onClick = { onNavigate("jogos") }
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            CardEmergencia(
-                escala = escala,
-                onClick = { onNavigate("emergencia") }
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
+    // Se o responsável remover este celular, avisa e volta para a entrada.
+    val temAcesso by remember(idosoId) { repositorio.observarAcesso(idosoId) }.collectAsState(initial = true)
+    if (!temAcesso) {
+        val sair = {
+            LembreteScheduler.cancelarTodos(context)
+            onAcessoRemovido()
+        }
+        Painel("Celular desconectado", sair) {
+            Texto("O acesso deste celular foi removido. Peça um novo código a quem acompanha você.", tamanho = 21.sp)
+            Spacer(Modifier.height(22.dp))
+            Botao("Digitar novo código", sair, icone = R.drawable.il_key_round, altura = 72.dp)
         }
     }
 }
 
+/** Lembrete em destaque: o mais antigo ainda não feito hoje. */
+internal fun lembreteEmDestaque(lembretes: List<Lembrete>, agora: Long): Lembrete? =
+    lembretes.filter { Repeticao.valeNoDia(it, agora) && !it.concluido }.minByOrNull { it.horario }
+
+internal fun quandoAcontece(lembrete: Lembrete, agora: Long): String {
+    val (hora, minuto) = HorarioLembrete.interpretar(lembrete.horario) ?: return "Hoje"
+    val calendario = Calendar.getInstance().apply { timeInMillis = agora }
+    val diferenca = hora * 60 + minuto - (calendario.get(Calendar.HOUR_OF_DAY) * 60 + calendario.get(Calendar.MINUTE))
+    return when {
+        diferenca in -15..5 -> "Agora, às ${lembrete.horario}"
+        diferenca < 0 -> "Era às ${lembrete.horario}"
+        else -> "A seguir, às ${lembrete.horario}"
+    }
+}
+
 @Composable
-private fun AvatarIniciaisIdoso(
+internal fun InicioIdosoConteudo(
     nome: String,
-    altoContraste: Boolean,
-    onClick: () -> Unit
+    lembretes: List<Lembrete>,
+    estrelas: Int,
+    localizacaoLigada: Boolean,
+    agora: Long,
+    onNavigate: (String) -> Unit,
+    onFeito: (Lembrete) -> Unit,
+    onLigarLocalizacao: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .size(52.dp)
-            .clickable { onClick() },
-        shape = CircleShape,
-        color = if (altoContraste) Color.Yellow else AzulMarca,
-        border = BorderStroke(2.dp, Branco),
-        shadowElevation = 3.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(text = "👤", fontSize = 24.sp)
-        }
+    val c = Cores.atual
+    val hora = Calendar.getInstance().apply { timeInMillis = agora }.get(Calendar.HOUR_OF_DAY)
+    val saudacao = when (hora) {
+        in 5..11 -> "Bom dia"
+        in 12..17 -> "Boa tarde"
+        else -> "Boa noite"
     }
-}
+    val primeiroNome = nome.trim().substringBefore(" ")
+    val data = SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag("pt-BR")).format(agora).replaceFirstChar { it.uppercase() }
+    val deHoje = lembretes.filter { Repeticao.valeNoDia(it, agora) }
 
-@Composable
-private fun CardAgendaHoje(
-    proximoLembrete: String?,
-    totalLembretes: Int,
-    escala: Float,
-    cardFundo: Color,
-    textoTitulo: Color,
-    textoSecundario: Color,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(20.dp),
-        color = cardFundo,
-        border = BorderStroke(1.dp, BordaSutil),
-        shadowElevation = 2.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Tela(rodape = { BarraAjuda { onNavigate("emergencia") } }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Titulo(if (primeiroNome.isBlank()) saudacao else "$saudacao, $primeiroNome", tamanho = 31.sp)
+                Texto(data, cor = c.textoSuave)
+            }
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(AzulSuave, RoundedCornerShape(14.dp)),
+                Modifier.size(56.dp).clip(CircleShape).background(c.superficie).border(1.5.dp, c.linha, CircleShape)
+                    .clickable(role = Role.Button) { onNavigate("configuracoes") },
                 contentAlignment = Alignment.Center
-            ) {
-                Text(text = "📅", fontSize = 24.sp)
+            ) { Icone(R.drawable.il_settings, tamanho = 28.dp, descricao = "Ajustes") }
+        }
+        Spacer(Modifier.height(18.dp))
+
+        CartaoDestaque(lembreteEmDestaque(lembretes, agora), deHoje.isNotEmpty(), agora, onFeito) { onNavigate("lembretes") }
+        Spacer(Modifier.height(16.dp))
+
+        val atalhos = listOf(
+            AtalhoInicio("Lembretes", if (deHoje.isEmpty()) "Nenhum hoje" else "${deHoje.count { it.concluido }} de ${deHoje.size} feitos", R.drawable.il_calendar_clock, "lembretes"),
+            AtalhoInicio("Ligar", "Família e médicos", R.drawable.il_phone, "contatos"),
+            AtalhoInicio("Aprender", "Usar o celular", R.drawable.il_graduation_cap, "aprender"),
+            AtalhoInicio("Jogos", if (estrelas > 0) "$estrelas estrelas" else "Exercite a mente", R.drawable.il_gamepad_2, "jogos")
+        )
+        if (letraApertada()) {
+            atalhos.forEach { Linha(it.titulo, it.apoio, it.icone, onClick = { onNavigate(it.destino) }, fundoIcone = c.menta) }
+        } else {
+            atalhos.chunked(2).forEach { dupla ->
+                Row(Modifier.padding(bottom = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    dupla.forEach { Atalho(it.titulo, it.apoio, it.icone, Modifier.weight(1f)) { onNavigate(it.destino) } }
+                }
             }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (proximoLembrete != null) "PRÓXIMO LEMBRETE" else "AGENDA DE HOJE",
-                    fontSize = (11 * escala).sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = AzulMarca
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = proximoLembrete ?: "Nenhum horário salvo",
-                    fontSize = (17 * escala).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textoTitulo,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (totalLembretes > 1) "Mais ${totalLembretes - 1} lembrete(s) na agenda" else "Toque para ver ou adicionar horários",
-                    fontSize = (13 * escala).sp,
-                    color = textoSecundario
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text(text = "›", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = AzulMarca)
+        }
+        if (localizacaoLigada) {
+            Linha("Onde estou", "Ver no mapa", R.drawable.il_map_pin, onClick = { onNavigate("localizacao") }, fundoIcone = c.menta)
+        } else {
+            Linha(
+                "Localização desligada", "Toque para ligar", R.drawable.il_triangle_alert, onClick = onLigarLocalizacao,
+                fundo = c.ambarSuave, cor = c.ambar, fundoIcone = c.superficie
+            )
         }
     }
 }
 
-@Composable
-private fun CardMenuPrincipal(
-    titulo: String,
-    subtitulo: String,
-    iconeEmoji: String,
-    fundoIcone: Color,
-    escala: Float,
-    cardFundo: Color,
-    textoTitulo: Color,
-    textoSecundario: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .height((162 * escala.coerceAtMost(1.25f)).dp)
-            .clickable { onClick() },
-        shape = RoundedCornerShape(22.dp),
-        color = cardFundo,
-        border = BorderStroke(1.dp, BordaSutil),
-        shadowElevation = 2.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .background(fundoIcone, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = iconeEmoji, fontSize = 28.sp)
-            }
-
-            Column {
-                Text(
-                    text = titulo,
-                    fontSize = (20 * escala).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textoTitulo,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = subtitulo,
-                    fontSize = (14 * escala).sp,
-                    color = textoSecundario,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
+private class AtalhoInicio(val titulo: String, val apoio: String, @DrawableRes val icone: Int, val destino: String)
 
 @Composable
-private fun CardJogosIdentidade(escala: Float, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(22.dp),
-        shadowElevation = 3.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(brush = Brush.horizontalGradient(colors = listOf(AzulMarca, TurquesaMarca)))
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .background(Branco, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = "🎮", fontSize = 28.sp)
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = "Jogos e Ranking", fontSize = (20 * escala).sp, fontWeight = FontWeight.Bold, color = Branco)
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(text = "Exercite a memória e acompanhe seus pontos", fontSize = (14 * escala).sp, color = Branco.copy(alpha = 0.9f))
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "›", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Branco)
-        }
-    }
-}
-
-@Composable
-private fun CardEmergencia(escala: Float, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(22.dp),
-        color = VermelhoSuave,
-        border = BorderStroke(1.5.dp, VermelhoBorda)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .background(Branco, RoundedCornerShape(15.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = "🚨", fontSize = 28.sp)
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = "Preciso de ajuda", fontSize = (20 * escala).sp, fontWeight = FontWeight.Bold, color = VermelhoAlerta)
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(text = "Acionar contato de emergência", fontSize = (14 * escala).sp, color = TextoPrincipal)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "›", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = VermelhoAlerta)
-        }
-    }
-}
-
-@Composable
-private fun FooterSeniorLink(cardFundo: Color, textoSecundario: Color) {
+private fun CartaoDestaque(lembrete: Lembrete?, temHoje: Boolean, agora: Long, onFeito: (Lembrete) -> Unit, onAbrir: () -> Unit) {
+    val c = Cores.atual
+    val forma = RoundedCornerShape(26.dp)
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(color = cardFundo)
-            .navigationBarsPadding()
-            .padding(top = 10.dp, bottom = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.fillMaxWidth().clip(forma).background(c.destaque)
+            .then(if (c.altoContraste) Modifier.border(1.5.dp, c.linha, forma) else Modifier)
+            .clickable(role = Role.Button, onClickLabel = "Abrir lembretes", onClick = onAbrir)
+            .padding(22.dp)
     ) {
-        HorizontalDivider(color = BordaSutil, thickness = 1.dp)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = "SeniorLink", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AzulMarca, textAlign = TextAlign.Center)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(text = "Cuidado, autonomia e conexão", fontSize = 11.sp, color = textoSecundario, textAlign = TextAlign.Center)
+        if (lembrete == null) {
+            Texto(if (temHoje) "Tudo feito por hoje" else "Nada marcado para hoje", tamanho = 26.sp, cor = if (c.altoContraste) c.titulo else c.sobreDestaque, negrito = true)
+            Texto("Toque para ver ou criar lembretes.", cor = c.sobreDestaque)
+            return@Column
+        }
+        Texto(quandoAcontece(lembrete, agora), tamanho = 19.sp, cor = if (c.altoContraste) c.sobreDestaque else Color(0xFFBFE5DF), negrito = true)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val cor = if (c.altoContraste) c.titulo else c.sobreDestaque
+            Icone(iconeDaCategoria(lembrete.categoria), tamanho = 34.dp, cor = cor)
+            Spacer(Modifier.width(12.dp))
+            Texto(lembrete.titulo, tamanho = 28.sp, cor = cor, negrito = true, maxLinhas = 2)
+        }
+        Spacer(Modifier.height(18.dp))
+        val fundo = if (c.altoContraste) c.acao else Color.White
+        val frente = if (c.altoContraste) c.sobreAcao else c.acao
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).background(fundo)
+                .clickable(role = Role.Button) { onFeito(lembrete) }.padding(12.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icone(R.drawable.il_check, tamanho = 30.dp, cor = frente)
+            Spacer(Modifier.width(10.dp))
+            Texto(if (lembrete.categoria == "Remédio") "Já tomei" else "Já fiz", tamanho = 24.sp, cor = frente, negrito = true)
+        }
+    }
+}
+
+@Composable
+private fun Atalho(titulo: String, apoio: String, @DrawableRes icone: Int, modifier: Modifier, onClick: () -> Unit) {
+    val c = Cores.atual
+    val forma = RoundedCornerShape(22.dp)
+    Column(
+        modifier.fillMaxHeight().heightIn(min = 136.dp).clip(forma).background(c.superficie).border(1.5.dp, c.linha, forma)
+            .clickable(role = Role.Button, onClick = onClick).padding(16.dp)
+    ) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.menta), contentAlignment = Alignment.Center) {
+            Icone(icone, tamanho = 28.dp, cor = c.acao)
+        }
+        Spacer(Modifier.height(8.dp))
+        Texto(titulo, tamanho = 22.sp, cor = c.titulo, negrito = true)
+        Texto(apoio, tamanho = 17.sp, cor = c.textoSuave)
     }
 }
