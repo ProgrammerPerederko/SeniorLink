@@ -1,6 +1,6 @@
 # 02 — Estado atual
 
-> Revisão técnica em 15/11/2026.
+> Revisão técnica em 23/12/2026.
 
 ## Plataforma
 
@@ -19,8 +19,6 @@
 O launcher atual é `MainActivity`.
 
 O onboarding ativo é `ui/screens/SplashScreen.kt`, implementado com Compose `HorizontalPager`.
-
-O projeto ainda contém Activities/XML antigos de onboarding, mas eles não estão declarados no `AndroidManifest.xml` e não participam do launcher. São legado.
 
 ## Autenticação
 
@@ -88,6 +86,11 @@ Correções relevantes desta revisão:
 - listeners duplicados do serviço reduzidos;
 - preferências locais persistidas;
 - documentação do Firebase consolidada.
+
+## Limites conhecidos
+
+- os alarmes do celular do idoso são atualizados quando ele abre o aplicativo; um lembrete criado pela família antes disso ainda não toca;
+- a localização é enviada com o aplicativo do idoso aberto.
 
 ## Pendências
 

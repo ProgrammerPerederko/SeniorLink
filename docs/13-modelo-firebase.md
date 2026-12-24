@@ -193,3 +193,23 @@ npm test   # sobe o emulador do Realtime Database e roda os testes
 ## 12. Pendências
 
 - política de retenção da localização e do histórico de emergências.
+
+## Campos adicionados em 23/12/2026
+
+```text
+usuarios/{idosoId}/lembretes/{lembreteId}/
+├── repeticao        # todo_dia | alguns_dias | uma_vez (ausente = todo_dia)
+├── dias             # "2,4,6", com 1 = domingo; só em alguns_dias
+├── data             # yyyy-MM-dd; só em uma_vez
+├── falar            # ler em voz alta ao tocar
+├── concluidoPor     # quem marcou como feito
+└── concluidoHora    # HH:mm
+
+emergencias/{idosoId}/atendentes/{uid}/
+├── nome
+└── em
+```
+
+Cada conta só grava a si mesma em `atendentes`. "Estou atendendo" não encerra o alerta: só "Encerrar" ou o próprio idoso fazem isso.
+
+Quando o idoso desliga "Mostrar para quem me acompanha", `localizacoes/{idosoId}` é apagado. O pedido de ajuda continua enviando a posição.

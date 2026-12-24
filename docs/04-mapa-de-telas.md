@@ -1,95 +1,54 @@
 # 04 — Mapa de telas
 
-## Fluxo ativo
+> Atualizado em 23/12/2026, com o novo layout.
+
+## Entrada
 
 ```text
-MainActivity
-   ↓
-Onboarding Compose
-   ├── Pular
-   ├── Próximo
-   └── Começar
-          ↓
-        Login
-       ↙  ↓  ↘
-  Idoso Responsável Cuidador
-    ↓       ↓       ↓
-  Home    Painel   Área do cuidador
+Boas-vindas (4 páginas) → Escolher perfil
+├── Sou idoso → Código de 8 letras e números → Início do idoso
+├── Sou responsável → E-mail ou Google → Início do responsável
+├── Sou cuidador → E-mail ou Google → Início do cuidador
+└── Criar uma conta
 ```
 
 ## Idoso
 
-```text
-Home
-├── Perfil
-├── Localização
-├── Lembretes
-│   └── Novo lembrete
-├── Contatos
-├── Emergência
-├── Aprender
-├── Jogos
-└── Configurações
-    ├── Perfil
-    ├── Contatos
-    └── Treinamento
-```
-
-## Responsável
+"Preciso de ajuda" fica fixo no rodapé de Início, Lembretes, Contatos, Onde estou, Aprender e Jogos.
 
 ```text
-Painel do Responsável
-├── Idosos vinculados
-├── Localização
-├── Agenda e lembretes
-├── Ficha clínica
-├── Contatos
-└── Treinamento
+Início (próximo lembrete em destaque)
+├── Lembretes → Novo / Editar / Excluir
+├── Ligar → Novo contato
+├── Aprender → Lição passo a passo
+├── Jogos → 5 jogos e placar
+├── Onde estou → mostrar ou não a posição
+├── Ajustes → Perfil, Contatos, Localização
+└── Preciso de ajuda → Confirmar → Pedido enviado
 ```
 
-## Cuidador
+## Responsável e cuidador (abas)
 
-```text
-Área do cuidador
-├── Agenda
-├── Localização
-├── Emergência
-└── Orientações
-```
-
-## Componentes ativos
-
-| Tela/Componente | Arquivo | Estado |
+| Aba | Responsável | Cuidador |
 |---|---|---|
-| Onboarding | `ui/screens/SplashScreen.kt` | ativo |
-| Login/Cadastro | `ui/screens/AccessScreens.kt` | ativo |
-| Home | `ui/screens/HomeScreen.kt` | ativo |
-| Localização | `ui/screens/FeatureScreens.kt` | ativo |
-| Lembretes | `ui/screens/FeatureScreens.kt` | ativo |
-| Emergência | `ui/screens/FeatureScreens.kt` | ativo |
-| Painel Responsável | `ui/screens/ResponsavelScreens.kt` | ativo |
-| Cuidador | `ui/screens/CuidadorScreens.kt` | ativo |
+| 1 | Início | Início |
+| 2 | Agenda | Agenda |
+| 3 | Mapa | Mapa |
+| 4 | Contatos | Contatos |
+| 5 | Acessos | Guia |
 
-## Legado
+O responsável abre a ficha de saúde e o guia pelo Início. O cuidador abre a Emergência pelo Início.
 
-Os seguintes arquivos antigos não são usados pelo launcher atual:
+## Telas cheias
 
-- `OnboardingActivity.kt`;
-- `SplashActivity.kt`;
-- `activity_onboarding2.kt`;
-- `activity_onboarding3.kt`;
-- `activity_onboarding4.kt`;
-- XMLs antigos de onboarding/splash.
+| Tela | Arquivo |
+|---|---|
+| Alarme do lembrete | `alarm/AlarmeDisparoActivity.kt` |
+| Alarme de emergência | `alarm/AlarmeDisparoEmergenciaActivity.kt` |
 
-Eles permanecem apenas como legado até uma limpeza específica.
+## Onde fica cada coisa
 
-## Critério de conclusão
-
-Uma tela só pode ser marcada como concluída quando:
-
-- navegação funciona;
-- estados vazio e erro foram tratados;
-- persistência necessária está funcionando;
-- permissões necessárias foram tratadas;
-- teste foi executado;
-- documentação foi atualizada.
+- `ui/theme`: paleta por função, alto contraste, fonte e tamanho de letra;
+- `ui/components`: botões, campos, linhas, avisos, barras e painéis;
+- `ui/screens`: uma tela por arquivo, com o desenho (`...Conteudo`) separado do acesso a dados;
+- `app/src/test/.../ImagensDasTelasTest.kt`: desenha as telas e confere cortes.

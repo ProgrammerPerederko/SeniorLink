@@ -94,3 +94,18 @@ Foram atualizados:
 - ViewModels para painel do responsável, área do cuidador, lembretes e emergência;
 - `FeatureScreens.kt`, `ManagementScreens.kt`, `ResponsavelScreens.kt` e `JogosScreen.kt` divididos em um arquivo por tela;
 - 36 testes das Security Rules no Firebase Emulator, rodando no CI.
+
+## 23/12/2026 — Novo layout
+
+- telas dos três perfis refeitas com paleta, fonte e componentes comuns;
+- alto contraste e tamanho de letra passam a valer no aplicativo inteiro;
+- lembretes com edição, dias da semana, uma vez só, voz e registro de quem fez;
+- endereço por extenso pelo serviço do Android e aviso de posição antiga;
+- "Estou atendendo" avisa o idoso sem encerrar o alerta;
+- correção: o alarme sem resposta por 3 minutos era marcado como feito; agora continua pendente;
+- correção: dois lembretes no mesmo horário aparecem um depois do outro;
+- correção: o pedido de ajuda só diz "enviado" depois da confirmação do servidor;
+- o placar deixou de misturar jogadores fictícios;
+- testes desenham as telas e acusam texto cortado, inclusive em 360 dp com letra extra.
+
+Pendente: teste em aparelho físico.

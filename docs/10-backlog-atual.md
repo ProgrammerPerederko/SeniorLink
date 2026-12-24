@@ -1,27 +1,29 @@
 # 10 — Backlog atual
 
-> Revisado em 16/11/2026. A ordem abaixo considera primeiro o que impede uma entrega confiável e segura.
+> Revisado em 23/12/2026. A ordem abaixo considera primeiro o que impede uma entrega confiável e segura.
 
 ## P0 — bloqueadores de estabilidade e entrega
 
-- [ ] Fazer o Android CI concluir assembleDebug no GitHub Actions
-- [ ] Fazer o Android CI concluir test
-- [ ] Validar o ambiente CI com JDK 17 + AGP 9.3.1 + Gradle 9.6
+- [x] Fazer o Android CI concluir assembleDebug no GitHub Actions
+- [x] Fazer o Android CI concluir test
+- [x] Validar o ambiente CI com JDK 17 + AGP 9.3.1 + Gradle 9.6
 - [ ] Registrar no PR a evidência de build/teste aprovado
 - [ ] Testes automatizados dos fluxos críticos
 - [ ] Testes no dispositivo físico dos fluxos de localização e emergência
-- [ ] Edição completa de lembretes
-- [ ] Repetição configurável dos lembretes
+- [ ] Atualizar alarmes no celular do idoso sem precisar abrir o aplicativo
+- [ ] Enviar a localização com o aplicativo do idoso fechado
+- [x] Edição completa de lembretes
+- [x] Repetição configurável dos lembretes
 
 ## P1 — segurança
 
-- [ ] Security Rules do Realtime Database
-- [ ] Vínculo Responsável → Idoso por UID
-- [ ] Vínculo Cuidador → Idoso por UID
-- [ ] Autenticação definitiva do Idoso
+- [x] Security Rules do Realtime Database
+- [x] Vínculo Responsável → Idoso por UID
+- [x] Vínculo Cuidador → Idoso por UID
+- [x] Autenticação definitiva do Idoso
 - [x] Remover PIN remoto
-- [ ] Remover idoso_teste
-- [ ] Testar acesso cruzado
+- [x] Remover idoso_teste
+- [x] Testar acesso cruzado
 - [ ] Rotacionar chave do Maps exposta no histórico
 - [ ] Definir retenção de localização
 - [ ] Auditoria de acesso aos dados sensíveis
@@ -37,14 +39,14 @@
 
 ## P2 — qualidade técnica
 
-- [ ] Testes unitários
+- [x] Testes unitários
 - [ ] Testes instrumentados
 - [ ] Testes offline/online
 - [ ] Testes de permissões
 - [ ] Testes de localização
 - [ ] Testes de lembretes
 - [ ] Testes de emergência
-- [ ] Testes de acesso cruzado
+- [x] Testes de acesso cruzado
 - [ ] Validar APK de debug gerado pelo CI
 - [ ] Criar artefato de APK no pipeline após o build ficar verde
 
