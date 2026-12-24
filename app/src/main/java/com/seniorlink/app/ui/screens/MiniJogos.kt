@@ -280,8 +280,8 @@ internal fun JogoDeContas(onSair: () -> Unit, onPontos: (Int) -> Unit) {
     var recado by remember { mutableStateOf<String?>(null) }
     val opcoes = remember(a, b) { opcoesDaConta(a + b) }
     Tela("Continhas do dia", voltar = "Jogos", onVoltar = onSair) {
-        Cartao(Modifier.padding(bottom = 18.dp), fundo = c.menta, borda = null, respiro = 34.dp) {
-            Texto("$a + $b = ?", Modifier.fillMaxWidth(), 52.sp, c.titulo, negrito = true, alinhar = TextAlign.Center, maxLinhas = 1)
+        Cartao(Modifier.padding(bottom = 18.dp), fundo = c.menta, borda = null, respiro = 28.dp) {
+            Texto("$a + $b = ?", Modifier.fillMaxWidth(), tamanhoLimitado(44f), c.titulo, negrito = true, alinhar = TextAlign.Center, maxLinhas = 1)
         }
         Texto("Toque na resposta certa", Modifier.fillMaxWidth().padding(bottom = 14.dp), 20.sp, c.textoSuave, alinhar = TextAlign.Center)
         opcoes.chunked(2).forEach { dupla ->
