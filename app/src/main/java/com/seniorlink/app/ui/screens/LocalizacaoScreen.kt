@@ -42,6 +42,7 @@ import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
+import com.seniorlink.app.BuildConfig
 import com.seniorlink.app.R
 import com.seniorlink.app.data.Posicao
 import com.seniorlink.app.data.SeniorLinkRepository
@@ -150,10 +151,17 @@ internal fun Mapa(
             }
             Marker(state = rememberUpdatedMarkerState(ponto), title = marcador)
         }
-        if (!carregou) {
+        if (!carregou && !demorou) {
             Box(Modifier.matchParentSize().background(Cores.atual.menta).padding(20.dp), contentAlignment = Alignment.Center) {
-                Texto(if (demorou) "O mapa está demorando. Confira a internet do celular." else "Abrindo o mapa…", alinhar = TextAlign.Center)
+                Texto("Abrindo o mapa…", alinhar = TextAlign.Center)
             }
+        } else if (!carregou) {
+            // Uma chave recusada pelo Google se comporta como falta de internet; só quem desenvolve precisa saber.
+            Texto(
+                if (BuildConfig.DEBUG) "As ruas não carregaram. Se a internet está boa, o Google recusou a chave do mapa. Veja \"Google Android Maps SDK\" no Logcat."
+                else "As ruas não carregaram. Confira a internet do celular.",
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Cores.atual.ambarSuave).padding(14.dp), 17.sp, Cores.atual.ambar
+            )
         } else if (!seguindo) {
             Row(
                 Modifier.align(Alignment.TopCenter).padding(12.dp).heightIn(min = 52.dp).clip(CircleShape).background(Cores.atual.acao)
