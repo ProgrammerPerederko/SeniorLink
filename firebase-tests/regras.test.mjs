@@ -90,8 +90,36 @@ describe('acesso aos dados do idoso', () => {
     await assertFails(db(RESPONSAVEL).ref(`usuarios/${IDOSO}/tipo`).set('responsavel'));
   });
 
-  test('membro não apaga o registro inteiro', async () => {
-    await assertFails(db(RESPONSAVEL).ref(`usuarios/${IDOSO}`).remove());
+  test('só o responsável apaga o cadastro, e tudo de uma vez', async () => {
+    await semRegras((admin) =>
+      admin.ref().update({
+        [`usuarios/${IDOSO}/membros/${CUIDADOR}`]: { papel: 'cuidador' },
+        [`usuarios/${IDOSO}/membros/${APARELHO}`]: { papel: 'idoso' },
+        [`documentos/${IDOSO}/d1`]: { nome: 'Exame', tipo: 'Exame', em: 1, paginas: 1 },
+        [`documentos_paginas/${IDOSO}/d1/p0`]: 'abc',
+        [`localizacoes/${IDOSO}`]: { latitude: 1, longitude: 1 },
+        [`emergencias/${IDOSO}`]: { ativo: false },
+      }),
+    );
+    const apagar = (uid) =>
+      db(uid).ref().update({
+        [`documentos_paginas/${IDOSO}`]: null,
+        [`documentos/${IDOSO}`]: null,
+        [`localizacoes/${IDOSO}`]: null,
+        [`emergencias/${IDOSO}`]: null,
+        [`usuarios/${IDOSO}`]: null,
+        [`vinculos/${uid}/${IDOSO}`]: null,
+      });
+    for (const uid of [CUIDADOR, APARELHO, ESTRANHO]) {
+      await assertFails(apagar(uid));
+      await assertFails(db(uid).ref(`usuarios/${IDOSO}`).remove());
+      await assertFails(db(uid).ref(`documentos/${IDOSO}`).remove());
+    }
+    await assertSucceeds(apagar(RESPONSAVEL));
+    await semRegras(async (admin) => {
+      const sobrou = (await admin.ref().once('value')).val();
+      if (sobrou) throw new Error(`Sobraram dados: ${JSON.stringify(sobrou)}`);
+    });
   });
 });
 

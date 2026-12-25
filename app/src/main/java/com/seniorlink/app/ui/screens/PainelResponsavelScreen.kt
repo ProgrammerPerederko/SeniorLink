@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -152,7 +154,8 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
             idoso, membros, gerando,
             onGerar = { viewModel.gerarCodigo(idoso, it) },
             onRemover = { viewModel.removerMembro(idoso.id, it) },
-            rodape = rodape
+            rodape = rodape,
+            onApagar = { viewModel.apagar(idoso) { aba = 0 } }
         )
 
         else -> {
@@ -409,6 +412,10 @@ internal fun rotuloPapel(papel: String): String = when (papel) {
     else -> "Acesso"
 }
 
+/** Exige o primeiro nome digitado, sem se importar com maiúsculas ou espaços. */
+internal fun nomeConfere(digitado: String, nome: String): Boolean =
+    digitado.isNotBlank() && digitado.trim().equals(nome.trim().substringBefore(" "), ignoreCase = true)
+
 @Composable
 internal fun AcessosConteudo(
     idoso: PerfilIdosoVinculado,
@@ -416,10 +423,12 @@ internal fun AcessosConteudo(
     gerando: Boolean,
     onGerar: (String) -> Unit,
     onRemover: (Membro) -> Unit,
-    rodape: @Composable () -> Unit
+    rodape: @Composable () -> Unit,
+    onApagar: () -> Unit = {}
 ) {
     val primeiroNome = idoso.nome.substringBefore(" ")
     var remover by remember { mutableStateOf<Membro?>(null) }
+    var apagar by remember(idoso.id) { mutableStateOf(false) }
     fun nomeDe(m: Membro) = if (m.papel == Papel.IDOSO) "Celular de $primeiroNome" else m.nome.ifBlank { rotuloPapel(m.papel) }
 
     Tela("Quem acompanha $primeiroNome", rodape = rodape) {
@@ -446,6 +455,28 @@ internal fun AcessosConteudo(
         Botao("Código para o celular", { onGerar(Papel.IDOSO) }, icone = R.drawable.il_smartphone, carregando = gerando)
         Spacer(Modifier.height(12.dp))
         Botao("Código para um cuidador", { onGerar(Papel.CUIDADOR) }, tipo = TipoBotao.Secundario, icone = R.drawable.il_key_round, habilitado = !gerando)
+        Spacer(Modifier.height(28.dp))
+        Secao("Cadastro feito errado?")
+        Texto("Apagar remove $primeiroNome para todos que acompanham.", cor = Cores.atual.textoSuave)
+        Spacer(Modifier.height(14.dp))
+        Botao("Apagar cadastro", { apagar = true }, tipo = TipoBotao.Remover, icone = R.drawable.il_trash_2, habilitado = !gerando)
+    }
+
+    if (apagar) {
+        var digitado by remember { mutableStateOf("") }
+        val confere = nomeConfere(digitado, idoso.nome)
+        Painel("Apagar ${idoso.nome}?", { apagar = false }) {
+            Texto("Somem para sempre a ficha, os lembretes, o histórico, os contatos, os documentos e a localização. Ninguém consegue recuperar.", tamanho = 19.sp)
+            Spacer(Modifier.height(12.dp))
+            if (membros.any { it.papel == Papel.IDOSO }) Aviso("O celular de $primeiroNome será desconectado e deixa de avisar os remédios.", R.drawable.il_triangle_alert, atencao = true)
+            Campo("Para confirmar, digite $primeiroNome", digitado, { digitado = it }, maiusculas = KeyboardCapitalization.Words, acaoTeclado = ImeAction.Done)
+            Botao("Apagar para sempre", {
+                apagar = false
+                onApagar()
+            }, tipo = TipoBotao.Ajuda, habilitado = confere)
+            Spacer(Modifier.height(12.dp))
+            Botao("Cancelar", { apagar = false }, tipo = TipoBotao.Secundario)
+        }
     }
 
     remover?.let { m ->

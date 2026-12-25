@@ -241,3 +241,7 @@ emergencias/{idosoId}/motivo                 # "queda" ou ausente
 ```
 
 `documentos` e `documentos_paginas` ficam fora de `usuarios` para que abrir o perfil não baixe as imagens. Publique as regras antes de usar.
+
+## Apagar um idoso
+
+Só um membro `responsavel` pode apagar `usuarios/{idosoId}`. O app remove na mesma gravação `documentos`, `documentos_paginas`, `localizacoes`, `emergencias` e o próprio vínculo. Os vínculos das outras contas são apagados pelos aparelhos delas ao perderem o acesso.

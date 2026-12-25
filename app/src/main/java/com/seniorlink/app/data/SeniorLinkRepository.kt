@@ -270,6 +270,26 @@ class SeniorLinkRepository {
     }
 
     /**
+     * Apaga o cadastro e tudo que pertence ao idoso, para todos. Só o responsável pode.
+     * É uma gravação única: ou some tudo, ou não muda nada.
+     */
+    suspend fun apagarIdoso(idosoId: String) {
+        val uid = exigirUsuario()
+        require(idosoId.isNotBlank()) { "Identificador do idoso não informado." }
+        exigirConexao(uid)
+        db.reference.updateChildren(
+            mapOf<String, Any?>(
+                "documentos_paginas/$idosoId" to null,
+                "documentos/$idosoId" to null,
+                "localizacoes/$idosoId" to null,
+                "emergencias/$idosoId" to null,
+                "usuarios/$idosoId" to null,
+                "vinculos/$uid/$idosoId" to null
+            )
+        ).await()
+    }
+
+    /**
      * Usa um código de acesso: torna a conta atual membro do idoso com o papel do
      * código, cria o vínculo e apaga o código. Retorna o perfil do idoso.
      */
