@@ -31,6 +31,7 @@ import com.seniorlink.app.data.foraDaArea
 import com.seniorlink.app.data.semSinalRecente
 import com.seniorlink.app.data.tituloDoAlerta
 import com.seniorlink.app.data.SeniorLinkRepository
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -98,6 +99,7 @@ class AlertaBackgroundService : Service() {
             monitoramentoIniciado = true
             escopo.launch {
                 SeniorLinkRepository().observarIdososVinculados()
+                    .filterNotNull() // null é só "carregando": o monitoramento atual continua
                     .catch { /* sem permissão ou sem sessão: nada a monitorar */ }
                     .collect { idosos -> atualizarMonitoramento(idosos) }
             }
