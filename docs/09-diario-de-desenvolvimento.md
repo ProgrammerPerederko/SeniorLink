@@ -131,3 +131,10 @@ Pendente: teste em aparelho físico.
 - ficha: opções para selecionar, botão de salvar fixo e tela de consulta separada da edição;
 - mensagens mais claras quando o acesso do idoso falha;
 - pendente: conferir o mapa em aparelho físico.
+
+## 24/12/2026 — Demora no cadastro do idoso
+
+- quem acabou de ser cadastrado aparece na hora; antes, surgia "nenhum idoso" até o servidor responder;
+- a lista recomeça ao trocar de conta no mesmo aparelho;
+- cadastro e código fazem menos idas ao servidor e avisam quando não há conexão, em vez de girar sem fim;
+- um erro passageiro não apaga mais o vínculo: só a falta de permissão.

@@ -25,6 +25,15 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class Jogador(
     val uid: String = "",
@@ -107,6 +116,11 @@ data class Posicao(
     val timestamp: Long = 0L
 )
 
+/** O servidor não respondeu a tempo; nada foi gravado. */
+class SemConexaoException : Exception("Sem conexão com o servidor.")
+
+private const val PRAZO_CONEXAO_MS = 12_000L
+
 class CodigoInvalidoException(mensagem: String) : Exception(mensagem)
 
 class SeniorLinkRepository {
@@ -151,6 +165,43 @@ class SeniorLinkRepository {
         return resultado.user?.uid ?: throw IllegalStateException("Não foi possível iniciar a sessão.")
     }
 
+    /** Espera a ligação com o servidor por alguns segundos; sem ela, avisa em vez de travar. */
+    private suspend fun exigirConexao(uid: String) {
+        // Só ouvir ".info" não reabre uma ligação parada por inatividade; ouvir um dado real, sim.
+        val apoio = db.getReference("vinculos").child(uid)
+        val ouvinteApoio = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) = Unit
+            override fun onCancelled(error: DatabaseError) = Unit
+        }
+        apoio.addValueEventListener(ouvinteApoio)
+        try {
+            withTimeoutOrNull(PRAZO_CONEXAO_MS) { conectado().first { it } } ?: throw SemConexaoException()
+        } finally {
+            apoio.removeEventListener(ouvinteApoio)
+        }
+    }
+
+    private fun conectado(): Flow<Boolean> = callbackFlow {
+        val ref = db.getReference(".info/connected")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                trySend(snapshot.getValue(Boolean::class.java) == true)
+            }
+            override fun onCancelled(error: DatabaseError) {
+                trySend(false)
+            }
+        }
+        ref.addValueEventListener(listener)
+        awaitClose { ref.removeEventListener(listener) }
+    }
+
+    /** Conta em uso, avisando também quando alguém sai ou entra. */
+    private fun observarUid(): Flow<String?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser?.uid) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
+
     // ============================================================
     // CADASTRO E VÍNCULO DE IDOSOS
     // ============================================================
@@ -165,6 +216,8 @@ class SeniorLinkRepository {
         require(nomeLimpo.isNotBlank()) { "Informe o nome do idoso." }
 
         val uid = exigirUsuario()
+        // Sem internet a gravação ficaria na fila: a pessoa tentaria de novo e criaria dois cadastros.
+        exigirConexao(uid)
         val ref = db.getReference("usuarios").push()
         val idosoId = ref.key ?: throw IllegalStateException("Falha ao gerar o identificador.")
 
@@ -183,8 +236,11 @@ class SeniorLinkRepository {
             )
         )
 
-        ref.setValue(dados).await()
-        db.getReference("vinculos").child(uid).child(idosoId).setValue(papelCriador).await()
+        // O servidor aplica na ordem de envio; mandar as duas juntas corta uma ida e volta.
+        val cadastro = ref.setValue(dados)
+        val vinculo = db.getReference("vinculos").child(uid).child(idosoId).setValue(papelCriador)
+        cadastro.await()
+        vinculo.await()
 
         return PerfilIdosoVinculado(id = idosoId, nome = nomeLimpo, tipo = "idoso")
     }
@@ -224,6 +280,7 @@ class SeniorLinkRepository {
         }
 
         val uid = exigirUsuario()
+        exigirConexao(uid)
         val refCodigo = db.getReference("codigos_acesso").child(codigo)
         val snapshot = try {
             refCodigo.get().await()
@@ -249,21 +306,24 @@ class SeniorLinkRepository {
             throw CodigoInvalidoException("Este código expirou. Peça um novo.")
         }
 
-        refIdoso(idosoId).child("membros").child(uid).setValue(
+        val acesso = refIdoso(idosoId).child("membros").child(uid).setValue(
             mapOf(
                 "papel" to papel,
                 "codigo" to codigo,
                 "nome" to nomeParaMembro(papel),
                 "desde" to ServerValue.TIMESTAMP
             )
-        ).await()
-        db.getReference("vinculos").child(uid).child(idosoId).setValue(papel).await()
+        )
+        val vinculo = db.getReference("vinculos").child(uid).child(idosoId).setValue(papel)
+        acesso.await()
+        vinculo.await()
 
-        // O código é de uso único. Se a remoção falhar, ele ainda expira em 48 horas.
-        runCatching { refCodigo.removeValue().await() }
+        // O código é de uso único. Não vale esperar: se a remoção falhar, ele expira em 48 horas.
+        refCodigo.removeValue()
 
-        val perfil = refIdoso(idosoId).get().await()
-        return mapearIdoso(perfil)
+        // Só o nome: o cadastro inteiro traz lembretes e histórico e demora mais para chegar.
+        val nome = runCatching { refIdoso(idosoId).child("nome").get().await().getValue(String::class.java) }.getOrNull().orEmpty()
+        return PerfilIdosoVinculado(id = idosoId, nome = nome, tipo = "idoso")
     }
 
     /** Remove o vínculo da conta atual com o idoso. */
@@ -342,25 +402,31 @@ class SeniorLinkRepository {
         awaitClose { ref.removeEventListener(listener) }
     }
 
-    /** Lista em tempo real os idosos vinculados à conta atual. */
-    fun observarIdososVinculados(): Flow<List<PerfilIdosoVinculado>> = callbackFlow {
-        val uid = usuarioAutenticado()
-        if (uid == null) {
-            trySend(emptyList())
-            close()
-            return@callbackFlow
+    /**
+     * Lista em tempo real os idosos vinculados à conta em uso; `null` enquanto carrega.
+     * Recomeça quando a conta muda: antes, sair e entrar de novo deixava a lista vazia.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observarIdososVinculados(): Flow<List<PerfilIdosoVinculado>?> =
+        observarUid().distinctUntilChanged().flatMapLatest { uid ->
+            if (uid == null) flowOf(emptyList())
+            else idososDaConta(uid).map<List<PerfilIdosoVinculado>, List<PerfilIdosoVinculado>?> { it }.onStart { emit(null) }.catch { emit(emptyList()) }
         }
 
+    private fun idososDaConta(uid: String): Flow<List<PerfilIdosoVinculado>> = callbackFlow {
         val perfis = linkedMapOf<String, PerfilIdosoVinculado>()
         val listenersPerfil = mutableMapOf<String, ValueEventListener>()
+        val respondidos = mutableSetOf<String>()
 
         fun emitir() {
-            trySend(perfis.values.sortedBy { it.nome.lowercase() })
+            // Lista pela metade faria a tela trocar de pessoa enquanto carrega.
+            if (respondidos.containsAll(listenersPerfil.keys)) trySend(perfis.values.sortedBy { it.nome.lowercase() })
         }
 
         fun pararDeObservar(id: String) {
             listenersPerfil.remove(id)?.let { refIdoso(id).removeEventListener(it) }
             perfis.remove(id)
+            respondidos.remove(id)
         }
 
         val refVinculos = db.getReference("vinculos").child(uid)
@@ -373,6 +439,7 @@ class SeniorLinkRepository {
                 (ids - listenersPerfil.keys).forEach { id ->
                     val listener = object : ValueEventListener {
                         override fun onDataChange(perfil: DataSnapshot) {
+                            respondidos += id
                             if (perfil.exists()) perfis[id] = mapearIdoso(perfil) else perfis.remove(id)
                             emitir()
                         }
@@ -380,8 +447,11 @@ class SeniorLinkRepository {
                         override fun onCancelled(error: DatabaseError) {
                             // Sem permissão: o acesso foi removido pelo responsável.
                             // Apaga o vínculo órfão para o idoso sumir da lista.
+                            respondidos += id
                             perfis.remove(id)
-                            db.getReference("vinculos").child(uid).child(id).removeValue()
+                            if (error.code == DatabaseError.PERMISSION_DENIED) {
+                                db.getReference("vinculos").child(uid).child(id).removeValue()
+                            }
                             emitir()
                         }
                     }
@@ -389,7 +459,7 @@ class SeniorLinkRepository {
                     refIdoso(id).addValueEventListener(listener)
                 }
 
-                if (ids.isEmpty()) emitir()
+                emitir()
             }
 
             override fun onCancelled(error: DatabaseError) {
