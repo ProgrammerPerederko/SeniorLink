@@ -138,3 +138,9 @@ Pendente: teste em aparelho físico.
 - a lista recomeça ao trocar de conta no mesmo aparelho;
 - cadastro e código fazem menos idas ao servidor e avisam quando não há conexão, em vez de girar sem fim;
 - um erro passageiro não apaga mais o vínculo: só a falta de permissão.
+
+## 24/12/2026 — Apagar um cadastro
+
+- em Acessos, o responsável apaga um idoso cadastrado errado, digitando o nome para confirmar;
+- some tudo em uma gravação só; cuidador e idoso não podem apagar;
+- regras novas: é preciso publicar `database.rules.json`.

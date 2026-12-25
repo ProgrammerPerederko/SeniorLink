@@ -1,8 +1,11 @@
 package com.seniorlink.app.data
 
+import com.seniorlink.app.ui.screens.nomeConfere
 import com.seniorlink.app.ui.viewmodel.escolherIdoso
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EscolherIdosoTest {
@@ -26,5 +29,12 @@ class EscolherIdosoTest {
         assertEquals(ana, escolherIdoso(listOf(ana), "", novo))
         assertNull(escolherIdoso(emptyList(), "", novo))
         assertNull(escolherIdoso(emptyList(), "", null))
+    }
+
+    @Test
+    fun `apagar exige o primeiro nome`() {
+        listOf("maria", " Maria ").forEach { assertTrue(nomeConfere(it, "Maria Aparecida")) }
+        listOf("", " ", "Mari", "Ana").forEach { assertFalse(nomeConfere(it, "Maria Aparecida")) }
+        assertFalse(nomeConfere("", ""))
     }
 }

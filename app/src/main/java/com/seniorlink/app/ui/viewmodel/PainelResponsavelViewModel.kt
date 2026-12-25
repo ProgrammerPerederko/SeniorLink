@@ -105,6 +105,25 @@ class PainelResponsavelViewModel(
         idSelecionado.value = idoso.id
     }
 
+    fun apagar(idoso: PerfilIdosoVinculado, aoConcluir: () -> Unit) {
+        if (_processando.value) return
+        _processando.value = true
+        viewModelScope.launch {
+            runCatching { repositorio.apagarIdoso(idoso.id) }
+                .onSuccess {
+                    recemAdicionado.value = null
+                    idSelecionado.value = ""
+                    _mensagens.tryEmit("Cadastro de ${idoso.nome.substringBefore(" ")} apagado.")
+                    aoConcluir()
+                }
+                .onFailure {
+                    val negado = it.message?.contains("Permission denied", ignoreCase = true) == true
+                    _mensagens.tryEmit(if (negado) "O servidor não permitiu apagar. Publique as regras novas do Firebase." else mensagemDeErro(it))
+                }
+            _processando.value = false
+        }
+    }
+
     fun gerarCodigo(idoso: PerfilIdosoVinculado, papel: String) {
         if (_processando.value) return
         _processando.value = true
