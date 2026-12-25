@@ -106,11 +106,11 @@ fun PainelResponsavelScreen(onAjustes: () -> Unit) {
             comCodigo = tela == "codigo",
             onVoltar = { tela = "abas" },
             onIdosoCriado = {
-                viewModel.selecionar(it.id)
+                viewModel.adicionado(it)
                 tela = "ficha"
             },
             onIdosoVinculado = {
-                viewModel.selecionar(it.id)
+                viewModel.adicionado(it)
                 tela = "abas"
             }
         )

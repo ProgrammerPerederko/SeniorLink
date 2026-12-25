@@ -28,6 +28,10 @@ import kotlinx.coroutines.launch
 /** Código recém-gerado, exibido em diálogo. */
 data class CodigoGerado(val papel: String, val codigo: String, val nomeIdoso: String)
 
+/** O escolhido da lista; se ainda não chegou, o recém-cadastrado; senão, o primeiro. */
+internal fun escolherIdoso(lista: List<PerfilIdosoVinculado>, id: String, recente: PerfilIdosoVinculado?): PerfilIdosoVinculado? =
+    lista.find { it.id == id } ?: recente?.takeIf { it.id == id } ?: lista.firstOrNull()
+
 /**
  * Estado do painel do responsável: idosos vinculados, emergências ativas,
  * pessoas com acesso ao idoso selecionado e geração de códigos.
@@ -45,16 +49,17 @@ class PainelResponsavelViewModel(
     val carregou: StateFlow<Boolean> = _carregou.asStateFlow()
 
     val idosos: StateFlow<List<PerfilIdosoVinculado>> = repositorio.observarIdososVinculados()
-        .catch { emit(emptyList()) }
-        .onEach { _carregou.value = true }
+        .onEach { _carregou.value = it != null }
+        .map { it.orEmpty() }
         .stateIn(viewModelScope, compartilhamento, emptyList())
 
     private val idSelecionado = MutableStateFlow("")
 
+    /** Pessoa que acabou de ser cadastrada: aparece na hora, sem esperar o servidor devolver a lista. */
+    private val recemAdicionado = MutableStateFlow<PerfilIdosoVinculado?>(null)
+
     /** Idoso escolhido nas abas; se não houver escolha válida, o primeiro da lista. */
-    val idosoAtual: StateFlow<PerfilIdosoVinculado?> = combine(idosos, idSelecionado) { lista, id ->
-        lista.find { it.id == id } ?: lista.firstOrNull()
-    }.stateIn(viewModelScope, compartilhamento, null)
+    val idosoAtual: StateFlow<PerfilIdosoVinculado?> = combine(idosos, idSelecionado, recemAdicionado, ::escolherIdoso).stateIn(viewModelScope, compartilhamento, null)
 
     /** Estado de emergência de cada idoso vinculado, por id. */
     val emergencias: StateFlow<Map<String, EstadoEmergencia>> = idosos
@@ -93,6 +98,11 @@ class PainelResponsavelViewModel(
 
     fun selecionar(idosoId: String) {
         idSelecionado.value = idosoId
+    }
+
+    fun adicionado(idoso: PerfilIdosoVinculado) {
+        recemAdicionado.value = idoso
+        idSelecionado.value = idoso.id
     }
 
     fun gerarCodigo(idoso: PerfilIdosoVinculado, papel: String) {

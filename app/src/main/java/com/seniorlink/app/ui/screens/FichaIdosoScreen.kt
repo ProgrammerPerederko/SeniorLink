@@ -25,6 +25,7 @@ import com.seniorlink.app.data.SeniorLinkRepository
 import com.seniorlink.app.data.Sessao
 import com.seniorlink.app.ui.components.*
 import com.seniorlink.app.ui.theme.Cores
+import kotlinx.coroutines.delay
 
 /** Pares de rótulo e valor em um cartão; o que falta aparece como "Não informado". */
 @Composable
@@ -89,6 +90,14 @@ internal fun FormularioFicha(
                 avisar("Não foi possível salvar: $it")
             }
         )
+    }
+
+    LaunchedEffect(salvando) {
+        if (salvando) {
+            delay(15_000)
+            salvando = false
+            avisar("A internet está lenta e a ficha ainda não foi salva. Tente de novo.")
+        }
     }
 
     // O botão fica fixo embaixo: a ficha é longa e ele sumia no fim da rolagem.
@@ -174,7 +183,12 @@ fun PerfilIdosoScreen(onVoltar: () -> Unit) {
     } else {
         LaunchedEffect(idoso?.nome) { idoso?.nome?.takeIf { it.isNotBlank() }?.let { Sessao.selecionarIdoso(context, idosoId, it) } }
         // Editar antes de a ficha chegar abriria um formulário vazio, que apagaria os dados ao salvar.
-        PerfilConteudo(atual, onVoltar, carregando = idoso == null) { editando = true }
+        var demorou by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(8_000)
+            demorou = true
+        }
+        PerfilConteudo(atual, onVoltar, carregando = idoso == null, demorou = demorou) { editando = true }
     }
 }
 
@@ -184,12 +198,13 @@ internal fun PerfilConteudo(
     onVoltar: () -> Unit,
     titulo: String = "Meu perfil",
     carregando: Boolean = false,
+    demorou: Boolean = false,
     onEditar: () -> Unit
 ) {
     val editarFixo: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().background(Cores.atual.superficie)) {
             HorizontalDivider(color = Cores.atual.linha, thickness = 1.5.dp)
-            Botao("Editar ficha", onEditar, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), TipoBotao.Secundario, R.drawable.il_pencil, carregando = carregando)
+            Botao("Editar ficha", onEditar, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), TipoBotao.Secundario, R.drawable.il_pencil, habilitado = !carregando)
         }
     }
     Tela(titulo, onVoltar = onVoltar, rodape = editarFixo) {
@@ -203,7 +218,8 @@ internal fun PerfilConteudo(
         }
         Spacer(Modifier.height(18.dp))
         if (carregando) {
-            Texto("Abrindo a ficha…", cor = Cores.atual.textoSuave)
+            if (demorou) Aviso("A ficha está demorando para abrir. Confira a internet do celular; ela aparece assim que a conexão voltar.", R.drawable.il_wifi, atencao = true)
+            else Texto("Abrindo a ficha…", cor = Cores.atual.textoSuave)
             return@Tela
         }
         Secao("Saúde")
